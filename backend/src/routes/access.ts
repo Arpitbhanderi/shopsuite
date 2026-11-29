@@ -1,0 +1,13 @@
+import { Router } from 'express';
+import { addStaff, allStaff, editStaff, login, logout, publicStaff, authRequired } from '../security/access.js';
+const router = Router();
+router.get('/config', (_req, res) => res.json({ required: authRequired(), hub: process.env.HUB_MODE === '1' }));
+const handle = (fn: any) => async (req: any, res: any) => { try { await fn(req,res); } catch (error: any) { res.status(400).json({ error: error.message }); } };
+router.post('/login', handle(login));
+router.post('/logout', handle(logout));
+router.get('/me', (req, res) => res.json((req as any).staff || { id: 'local', name: 'Local shop', email: '', role: 'owner', active: true }));
+router.use('/staff', (req,res,next) => { if ((req as any).staff?.role !== 'owner') return res.status(403).json({error:'Only the primary owner can manage staff.'}); next(); });
+router.get('/staff', handle(async (_req: any,res: any) => res.json((await allStaff()).map(publicStaff))));
+router.post('/staff', handle(async (req: any,res: any) => res.status(201).json(await addStaff(req.body))));
+router.put('/staff/:id', handle(async (req: any,res: any) => res.json(await editStaff(req.params.id, req.body))));
+export default router;

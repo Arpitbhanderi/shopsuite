@@ -1,0 +1,76 @@
+{
+  "name": "emi-management-system",
+  "version": "2.5.0",
+  "description": "ShopSuite shop management desktop app",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "build:engine": "node tools/build-firebase-engine.mjs",
+    "build:firebase": "node tools/build-firebase-engine.mjs && node tools/build-firebase-web.mjs",
+    "install-all": "npm install",
+    "dev": "npm run dev -w frontend & npm run dev -w backend",
+    "build": "npm run build:engine && npm run build -w frontend && npm run build -w backend",
+    "test": "npm run build:engine && npm run build -w backend && node tools/run-tests.mjs",
+    "lint": "npm run lint -w frontend",
+    "format": "prettier --write \"frontend/src/**/*.{ts,tsx}\"",
+    "desktop": "electron .",
+    "start": "npm start -w backend",
+    "package:win": "npm run build && electron-builder --win nsis portable"
+  },
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "devDependencies": {
+    "electron": "^44.5.1",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.28.1",
+    "prettier": "^3.6.2"
+  },
+  "build": {
+    "appId": "com.shopsuite.desktop",
+    "productName": "ShopSuite",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "backend/dist/**/*",
+      "frontend/dist/**/*",
+      "node_modules/**/*",
+      "package.json",
+      "items.csv",
+      "backend/templates/**/*",
+      "!**/*.map",
+      "!backend/dist/**/*.d.ts",
+      "!backend/dist/seed.js"
+    ],
+    "win": {
+      "icon": "electron/assets/shopsuite.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "portable": {
+      "artifactName": "ShopSuite-${version}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "ShopSuite-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "date-fns": "^4.4.0",
+    "dotenv": "^18.0.4",
+    "express": "^5.2.1",
+    "firebase-admin": "^14.5.0",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "uuid": "^14.0.2"
+  }
+}

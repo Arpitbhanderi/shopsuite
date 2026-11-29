@@ -1,0 +1,3 @@
+{$SHOP_DOMAIN} {
+    reverse_proxy shop:5000
+}

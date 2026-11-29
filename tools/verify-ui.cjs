@@ -1,0 +1,74 @@
+// Desktop UI smoke checks. All records are isolated in a temporary database.
+const { app, BrowserWindow } = require('electron');
+const { mkdtempSync, mkdirSync, writeFileSync } = require('fs');
+const { pathToFileURL } = require('url');
+const path = require('path');
+const os = require('os');
+const assert = require('assert/strict');
+const root = path.resolve(__dirname, '..');
+process.env.EMI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'shopsuite-ui-'));
+const output = path.join(root, '.test-data', 'ui-review'); mkdirSync(output, { recursive: true });
+let server;
+const { appendFileSync } = require('fs');
+const logFile = path.join(output, 'desktop-test.log');
+const originalLog = console.log; console.log = (...args) => { appendFileSync(logFile, args.join(' ')+'\n'); originalLog(...args); };
+console.error = (...args) => appendFileSync(logFile,args.map(String).join(' ')+'\n');
+console.log('Starting desktop tests');
+setTimeout(()=>{console.error('Desktop test timeout');app.exit(1);},60000);
+app.whenReady().then(async () => {
+  console.log('Electron ready');
+  const { default: expressApp } = await import(pathToFileURL(path.join(root, 'backend/dist/app.js')).href);
+  const { importItemsCsv } = await import(pathToFileURL(path.join(root, 'backend/dist/routes/documents.js')).href);
+  console.log('Backend loaded'); await importItemsCsv(); console.log('Catalogue loaded');
+  server = expressApp.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve)); console.log('Test server listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const api = async (url, body) => { const r = await fetch(base + '/api' + url, { method: body ? 'POST' : 'GET', headers: {'Content-Type':'application/json'}, ...(body ? {body:JSON.stringify(body)} : {}) }); return r.json(); };
+  const products = await api('/products');
+  await api('/products',{name:'UI Barcode Test',sku:'BAR-UI-001',price:10,gst_rate:0,stock:10});
+  const customer = await api('/customers', {name:'UI Credit Customer',mobile:'9999999998',address:'Demo Town'});
+  const line = {product_id:products[0].id,description:products[0].name,quantity:1,rate:100,discount:0,gst_rate:18};
+  const estimate = await api('/estimates', {number:'EST-UI-001',customer_id:customer.id,lines:[line]});
+  await api('/invoices', {number:'INV-UI-001',sale_type:'credit',customer_id:customer.id,lines:[line],due_date:'2026-09-01'});
+  const win = new BrowserWindow({show:false,width:1440,height:1000,webPreferences:{nodeIntegration:false,contextIsolation:true,backgroundThrottling:false,offscreen:true}});
+  const errors = [];
+  win.webContents.on('console-message', (_event, level, message) => {if(level>=3){errors.push(message);console.error('Renderer:',message);}});
+  const js = async code => { try { return await win.webContents.executeJavaScript(code); } catch(e) { console.error('Failed script:',code); throw e; } };
+  const wait = async code => { const end = Date.now()+12000; while(Date.now()<end){ if(await js(code))return;await new Promise(r=>setTimeout(r,50)); } throw new Error('UI wait timed out: '+code); };
+  const click = async text => { console.log('Click:',text); await js(`(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!button)throw new Error('Missing button '+${JSON.stringify(text)});button.click();})()`); };
+  const screenshot = async name => { await new Promise(r=>setTimeout(r,150)); writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG()); };
+  await win.loadURL(base); await wait("document.body.innerText.includes('Your shop at a glance') && document.body.innerText.includes('INV-UI-001')");await screenshot('overview');
+  await click('Sales & invoices');await wait("document.body.innerText.includes('INV-UI-001') && !!document.querySelector('.shop-table')");await screenshot('sales');
+  await click('New credit sale');await wait("!!document.querySelector('.shop-editor-page')");await screenshot('invoice-editor');
+  await js(`(()=>{const el=document.querySelector('[aria-label="Find a product"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Jainex');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await wait("!!document.querySelector('.shop-product-results button')");await js("document.querySelector('.shop-product-results button').click()");
+  await js(`(()=>{const field=[...document.querySelectorAll('.shop-field')].find(l=>l.querySelector('span')?.textContent==='Customer');const el=field.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,${JSON.stringify(customer.id)});el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await click('Save document');await wait("!document.querySelector('[role=dialog]') && document.body.innerText.includes('INV-0001')");
+  assert.ok((await api('/invoices')).find(i=>i.number==='INV-0001' && i.customer_id===customer.id && i.remaining_amount>0));
+  await click('Estimates & quotations');await wait("document.body.innerText.includes('EST-UI-001')");await click('Open');
+  await wait("!!document.querySelector('iframe')?.contentDocument?.querySelector('.company')");
+  const billName=await js("document.querySelector('iframe').contentDocument.querySelector('.company').textContent");assert.ok(!billName.includes('?'));await screenshot('estimate-preview');
+  await js("document.querySelector('[aria-label=\"Close dialog\"]').click()");await wait("!document.querySelector('[role=dialog]')");await click('Edit');await wait("document.querySelector('[role=dialog]')?.textContent.includes('Save changes')");await click('Cancel');
+  await click('Credit accounts / Khata');await wait("document.body.innerText.includes('UI Credit Customer')");await click('Open khata');await wait("document.querySelector('[role=dialog]')?.textContent.includes('INV-UI-001')");await screenshot('credit-khata');
+  await js("document.querySelector('[aria-label=\"Close dialog\"]').click()");await wait("!document.querySelector('[role=dialog]')");await click('Products & stock');await wait("document.body.innerText.includes('Jainex One Way Switch')");await click('Add product');await wait("document.querySelector('[role=dialog]')?.textContent.includes('Warranty (months)')");await screenshot('product-editor');
+  await js("document.querySelector('[aria-label=\"Close dialog\"]').click()");await wait("!document.querySelector('[role=dialog]')");
+  for (const [nav,title] of [['Purchases & stock in','Purchases & stock in'],['Repairs & service','Repairs & service jobs'],['Sales reports','Sales reports'],['Shop & bill settings','Shop & bill settings']]) {await click(nav);await wait(`document.querySelector('main h1')?.textContent===${JSON.stringify(title)}`);}
+  await wait("document.body.innerText.includes('Gujarati shop name')");await screenshot('settings');
+  await js(`(()=>{const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,64,64);ctx.fillStyle='black';ctx.fillRect(8,8,24,24);const encoded=canvas.toDataURL('image/png').split(',')[1];const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));const transfer=new DataTransfer();transfer.items.add(new File([bytes],'test-qr.png',{type:'image/png'}));const input=document.querySelector('[aria-label="Upload payment QR code"]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait("!!document.querySelector('[alt=\"Payment QR code preview\"]')");await click('Save settings');await wait("document.body.innerText.includes('Shop settings saved.')");assert.ok((await api('/shop/settings')).payment_qr.startsWith('data:image/png;base64,'));await screenshot('settings-with-qr');
+
+  const bill = new BrowserWindow({show:false,width:850,height:1250,webPreferences:{nodeIntegration:false,contextIsolation:true,backgroundThrottling:false,offscreen:true}});
+  await bill.loadURL(base+`/api/estimates/${estimate.id}/print`);await new Promise(r=>setTimeout(r,150));writeFileSync(path.join(output,'chotu-bill.png'),(await bill.webContents.capturePage()).toPNG());
+  writeFileSync(path.join(output,'chotu-bill.pdf'), await bill.webContents.printToPDF({printBackground:true,preferCSSPageSize:true}));
+  const createdInvoice = (await api('/invoices')).find(i => i.number === 'INV-0001');
+  await bill.loadURL(base + `/api/invoices/${createdInvoice.id}/print`);
+  writeFileSync(path.join(output,'chotu-invoice.pdf'), await bill.webContents.printToPDF({printBackground:true,preferCSSPageSize:true}));
+  for(const [nav,title] of [['Daily cashbook & expenses','Daily cashbook & expenses'],['Supplier balances','Supplier balances'],['Payment reminders','Payment reminders'],['Backup history','Backup history']]){await click(nav);await wait(`document.querySelector('main h1')?.textContent===${JSON.stringify(title)}`);await wait("!document.body.innerText.includes('Loading?')");await screenshot(nav.replaceAll(' ','-'));}
+  await click('Save local snapshot');await wait("document.body.innerText.includes('Manual local snapshot')");await click('Preview restore');await wait("document.querySelector('[role=dialog]')?.textContent.includes('Current records are unchanged')");await screenshot('backup-restore-preview');await js("document.querySelector('[aria-label=\"Close dialog\"]').click()");
+  await click('Daily cashbook & expenses');await wait("!!document.querySelector('.shop-table')");await click('+ Record expense');await wait("document.querySelector('[role=dialog]')?.textContent.includes('Description')");await screenshot('expense-form');await js("document.querySelector('[aria-label=\"Close dialog\"]').click()");
+  await click('Sales & invoices');await wait("document.body.innerText.includes('INV-UI-001')");await click('Return');await wait("!!document.querySelector('[aria-label=\"Return quantity 1\"]')");await screenshot('partial-return-form');await js("document.querySelector('[aria-label=\"Close dialog\"]').click()");
+  await click('New invoice');await wait("!!document.querySelector('[aria-label=\"Find a product\"]')");
+  for(let scan=0;scan<2;scan++){await js(`(()=>{const el=document.querySelector('[aria-label="Find a product"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'BAR-UI-001');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);await wait("document.querySelector('[aria-label=\"Find a product\"]').value==='BAR-UI-001'");await js(`document.querySelector('[aria-label="Find a product"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}))`);await wait("document.querySelector('[aria-label=\"Find a product\"]').value===''");}
+  assert.equal(await js("document.querySelector('[aria-label=\"Item 1 description\"]').value"),'UI Barcode Test');assert.equal(await js("document.querySelector('[aria-label=\"Item 1 quantity\"]').value"),'2');await screenshot('barcode-billing');await click('Save document');await wait("!document.querySelector('[role=dialog]')");assert.ok((await api('/invoices')).some(i=>i.lines.some(l=>l.description==='UI Barcode Test'&&l.quantity===2)&&i.total===20));
+  assert.deepEqual(errors,[]);
+  console.log('PASS: desktop navigation, sales editor, estimates open/edit, Gujarati bill preview, credit khata, product form, purchases, repairs, reports and persistent settings.');console.log('Screenshots:',output);
+  bill.destroy();win.destroy();server.close();app.quit();
+}).catch(error=>{console.error(error);server?.close();app.exit(1);});

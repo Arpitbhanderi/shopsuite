@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profile() { return get(/databases/$(database)/documents/_spark_staff/$(request.auth.uid)).data; }
+    function active() { return request.auth != null && profile().active == true; }
+    function owner() { return active() && profile().role == 'owner'; }
+    function role(value) { return active() && profile().role == value; }
+    function revision() { return getAfter(/databases/$(database)/documents/_spark_shop/main).data.revision == get(/databases/$(database)/documents/_spark_shop/main).data.revision + 1; }
+    // Every shop write must be named in the writer's own audit entry for this
+    // revision, so no record can change without an attributable audit trail.
+    function auditAfter() { return getAfter(/databases/$(database)/documents/_spark_audit/$(getAfter(/databases/$(database)/documents/_spark_shop/main).data.last_request)).data; }
+    function audited(name, id) { return auditAfter().staff_id == request.auth.uid && (name + '/' + id) in auditAfter().paths; }
+    function readable(name) {
+      return owner() || role('manager') || role('cashier') && name in ['customers','products','invoices','estimates','emis','payments','invoice_payments','khata_entries','stock_movements','shop_settings','repairs','purchases'] || role('technician') && name in ['customers','products','repairs','shop_settings'];
+    }
+    function cashierWrite(name) {
+      return role('cashier') && (name in ['customers','invoices','estimates','payments','invoice_payments','khata_entries','stock_movements','emis'] || name == 'products' && resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock','updated_at']) && request.resource.data.stock >= 0);
+    }
+    function valid(name,id) {
+      return (name == 'shop_settings' || request.resource.data.id == id)
+        && (name != 'products' || request.resource.data.stock is number && request.resource.data.stock >= 0)
+        && (name != 'invoices' || request.resource.data.total is number && request.resource.data.total >= 0 && request.resource.data.paid_amount >= 0 && request.resource.data.remaining_amount >= 0)
+        && (name != 'estimates' || request.resource.data.total is number && request.resource.data.total >= 0)
+        && (name != 'invoice_payments' || request.resource.data.amount is number && request.resource.data.amount > 0)
+        && (name != 'khata_entries' || request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.direction in ['debit','credit'] && request.resource.data.customer_id is string && request.resource.data.date is string)
+        && (name != 'payments' || request.resource.data.amount is number && request.resource.data.amount >= 0);
+    }
+    match /_spark_staff/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || owner());
+      allow list: if owner();
+      allow create: if owner() && uid != request.auth.uid && request.resource.data.keys().hasOnly(['id','name','email','role','active','version']) && request.resource.data.id == uid && request.resource.data.name is string && request.resource.data.email is string && request.resource.data.role in ['manager','cashier','technician'] && request.resource.data.active == true && request.resource.data.version == 1;
+      allow update: if owner() && uid != request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','active','version']) && request.resource.data.role in ['manager','cashier','technician'] && request.resource.data.active is bool && request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+    match /_spark_shop/main {
+      allow read: if active();
+      allow update: if active() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','updated_at','sequences','last_request']) && request.resource.data.revision == resource.data.revision + 1 && request.resource.data.updated_at is string && request.resource.data.sequences is map
+        && request.resource.data.last_request is string && request.resource.data.last_request != resource.data.get('last_request', '')
+        && existsAfter(/databases/$(database)/documents/_spark_audit/$(request.resource.data.last_request));
+      allow create, delete: if false;
+      match /{name}/{id} {
+        allow read: if active() && readable(name);
+        allow create, update: if active() && revision() && audited(name,id) && valid(name,id) && (owner() || role('manager') || cashierWrite(name) || role('technician') && name == 'repairs')
+          && (owner() || !request.resource.data.keys().hasAny(['deleted_at']) || resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deleted_at']))
+          && (!(role('cashier') || role('technician')) || !request.resource.data.keys().hasAny(['deleted_at','returned_at','returned_total']) || resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deleted_at','returned_at','returned_total']));
+        allow delete: if owner() && revision() && audited(name,id);
+      }
+    }
+    match /_spark_requests/{id} {
+      allow get: if active() && (!exists(/databases/$(database)/documents/_spark_requests/$(id)) || resource.data.staff_id == request.auth.uid || owner());
+      allow create: if active() && revision() && request.resource.data.staff_id == request.auth.uid;
+      allow update, list: if false;
+      allow delete: if owner();
+    }
+    match /_spark_audit/{id} {
+      allow read: if owner();
+      allow create: if active() && revision() && request.resource.data.staff_id == request.auth.uid
+        && getAfter(/databases/$(database)/documents/_spark_shop/main).data.last_request == id
+        && request.resource.data.paths is list && request.resource.data.paths.size() <= 450
+        && request.resource.data.action is string && request.resource.data.at is string;
+      allow update, delete: if false;
+    }
+    match /_spark_backups/{id} {
+      allow read, write: if owner();
+      match /chunks/{part} { allow read, write: if owner(); }
+    }
+    function smsStaff() { return owner() || role('manager') || role('cashier'); }
+    function gateway() { return get(/databases/$(database)/documents/_sms_gateway/config).data; }
+    match /_sms_templates/{id} {
+      allow read: if smsStaff();
+      allow create, update: if owner()
+        && id in ['general','offer','invoice','quotation','payment','invoiceReminder','emiReceipt','emiReminder','emiPlan','balance','repair']
+        && request.resource.data.keys().hasOnly(['id','body','version','updated_by','updated_at'])
+        && request.resource.data.id == id && request.resource.data.updated_by == request.auth.uid
+        && request.resource.data.updated_at == request.time
+        && (request.resource.data.body == null || request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 900)
+        && request.resource.data.version == (resource == null ? 1 : resource.data.version + 1);
+      allow delete: if false;
+    }
+    match /_sms_gateway/config {
+      allow read: if smsStaff();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['device_id','generation','label','enabled','owner_id','updated_at','last_seen','health','daily_limit'])
+        && request.resource.data.device_id is string && request.resource.data.generation is string
+        && request.resource.data.owner_id == request.auth.uid && request.resource.data.enabled is bool
+        && request.resource.data.label is string && request.resource.data.label.size() <= 60
+        && request.resource.data.health is string && request.resource.data.health.size() <= 200
+        && request.resource.data.daily_limit == 50;
+      allow delete: if false;
+    }
+    match /_sms_messages/{id} {
+      allow read: if smsStaff();
+      allow create: if smsStaff() && gateway().enabled == true
+        && request.resource.data.keys().hasOnly(['id','phone','text','customer_id','customer_name','source','status','created_by','created_by_name','created_at','expires_at','device_id','generation','updated_at','error'])
+        && request.resource.data.id == id && request.resource.data.status == 'queued'
+        && request.resource.data.created_by == request.auth.uid && request.resource.data.created_by_name == profile().name
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[+][1-9][0-9]{7,14}$')
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 480
+        && request.resource.data.customer_id is string && request.resource.data.customer_id.size() <= 128
+        && request.resource.data.customer_name is string && request.resource.data.customer_name.size() <= 120
+        && request.resource.data.source is string && request.resource.data.source.size() <= 120
+        && request.resource.data.created_at == request.time && request.resource.data.updated_at == request.time
+        && request.resource.data.expires_at is timestamp && request.resource.data.expires_at > request.time
+        && request.resource.data.expires_at <= request.time + duration.value(25,'h')
+        && request.resource.data.device_id == '' && request.resource.data.generation == '' && request.resource.data.error == '';
+      allow update: if smsStaff() && (
+        resource.data.status == 'queued' && request.resource.data.status == 'cancelled'
+          && (owner() || role('manager') || resource.data.created_by == request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updated_at'])
+          && request.resource.data.updated_at == request.time
+        || owner() && request.resource.data.error is string && request.resource.data.error.size() <= 200 && (
+          resource.data.status == 'queued' && request.resource.data.status in ['sending','failed']
+            && gateway().enabled == true && request.resource.data.device_id == gateway().device_id
+            && request.resource.data.generation == gateway().generation
+            && (request.resource.data.status == 'failed' || resource.data.expires_at > request.time)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','device_id','generation','updated_at','error'])
+          || resource.data.status in ['sending','unknown','sent'] && request.resource.data.status in ['sent','delivered','failed','unknown']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updated_at','error'])
+        )
+      );
+      allow delete: if false;
+    }
+    function customerShare(id) {
+      let share = get(/databases/$(database)/documents/_document_shares/$(id)).data;
+      return share.revoked == false && share.expires_at > request.time;
+    }
+    match /_document_shares/{id} {
+      allow get: if smsStaff() || (id.matches('^[a-f0-9]{64}$') && resource.data.revoked == false && resource.data.expires_at > request.time);
+      allow list: if smsStaff();
+      allow create: if smsStaff() && id.matches('^[a-f0-9]{64}$')
+        && request.resource.data.keys().hasOnly(['id','created_by','created_at','expires_at','revoked','title','file_name','kind','record_id','chunk_count'])
+        && request.resource.data.id == id && request.resource.data.created_by == request.auth.uid
+        && request.resource.data.created_at == request.time && request.resource.data.revoked == false
+        && request.resource.data.expires_at > request.time && request.resource.data.expires_at <= request.time + duration.value(7,'d')
+        && request.resource.data.title is string && request.resource.data.title.size() <= 120
+        && request.resource.data.file_name is string && request.resource.data.file_name.size() <= 120
+        && request.resource.data.kind in ['invoices','estimates','payments']
+        && request.resource.data.record_id is string && request.resource.data.record_id.size() <= 128
+        && request.resource.data.chunk_count is int && request.resource.data.chunk_count >= 1 && request.resource.data.chunk_count <= 8;
+      allow update: if smsStaff() && (owner() || role('manager') || resource.data.created_by == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revoked']) && request.resource.data.revoked == true;
+      allow delete: if owner();
+      match /chunks/{index} {
+        allow get: if smsStaff() || (id.matches('^[a-f0-9]{64}$') && customerShare(id));
+        allow list: if smsStaff();
+        allow create: if smsStaff()
+          && getAfter(/databases/$(database)/documents/_document_shares/$(id)).data.created_by == request.auth.uid
+          && request.resource.data.keys().hasOnly(['data','index'])
+          && request.resource.data.index is int && index == string(request.resource.data.index)
+          && request.resource.data.index >= 0 && request.resource.data.index < getAfter(/databases/$(database)/documents/_document_shares/$(id)).data.chunk_count
+          && request.resource.data.data is string && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 200000;
+        allow update: if false;
+        allow delete: if owner();
+      }
+    }
+    // Old backup collections and unapproved accounts are never public.
+    match /{path=**} { allow read, write: if false; }
+  }
+}

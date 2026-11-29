@@ -1,0 +1,70 @@
+// Local Firebase emulators only: tests PDFs and SMS queueing, never a phone/SIM.
+const {app,BrowserWindow}=require('electron');
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8089';process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9098';
+const project='your-firebase-project',owner=require('../frontend/src/firebase/owner.json');
+const {initializeApp}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth'),{getFirestore}=require('firebase-admin/firestore');initializeApp({projectId:project});
+app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'shopsuite-document-messages-')));app.disableHardwareAcceleration();
+let win,customerWindow;
+async function run(){
+ const cleared=await fetch(`http://127.0.0.1:8089/emulator/v1/projects/${project}/databases/(default)/documents`,{method:'DELETE'});assert.ok(cleared.ok);
+ const auth=getAuth(),db=getFirestore();for(const user of (await auth.listUsers()).users)await auth.deleteUser(user.uid);
+ await auth.createUser({uid:owner.uid,email:'messages-owner@test.example',password:'Message-Test-12345'});
+ await db.doc('_spark_staff/'+owner.uid).set({id:owner.uid,email:'messages-owner@test.example',name:'Owner',role:'owner',active:true,version:1});
+ await db.doc('_spark_shop/main').set({revision:0,updated_at:new Date().toISOString(),sequences:{}});
+ await db.doc('_sms_gateway/config').set({device_id:'emulator-only',generation:'emulator-only',label:'Test phone',enabled:true,owner_id:owner.uid,daily_limit:50,health:'Test',last_seen:new Date(),updated_at:new Date()});
+ win=new BrowserWindow({show:false,width:1350,height:1050,webPreferences:{partition:'shop'}});
+ const js=async(code,w=win)=>{try{return await w.webContents.executeJavaScript(code,true)}catch(e){throw new Error('Renderer script: '+code.slice(0,220)+' :: '+e.message)}};
+ win.webContents.on('console-message',event=>{if(event.level==='error')console.log('Renderer:',event.message.slice(0,450))});
+ await win.loadURL('http://localhost:3000');await js(`import('/src/services/api.ts').then(m=>{window.testAPI=m.default})`);
+ const call=(method,url,data={})=>js(`window.testAPI.request({method:${JSON.stringify(method)},url:${JSON.stringify(url)},data:${JSON.stringify(data)}}).then(r=>({status:r.status,data:r.data})).catch(e=>({status:e.response?.status,error:e.response?.data?.error||e.message}))`);
+ const waitFor=(expression,w=win)=>js(`new Promise((resolve,reject)=>{const end=Date.now()+25000;const tick=()=>{if(${expression})return resolve(true);if(Date.now()>end)return reject(Error('UI timeout: '+${JSON.stringify(expression)}));setTimeout(tick,50)};tick()})`,w);
+ const button=async(text)=>{const has=()=>js(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===${JSON.stringify(text)})`);if(!await has()){const count=await js(`document.querySelectorAll('.record-action-trigger').length`);for(let i=0;i<count;i++){await js(`document.querySelectorAll('.record-action-trigger')[${i}].click()`);await waitFor(`document.querySelector('[role=menu]')`);if(await has())break;await js(`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);}}await js(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}).click()`);};
+ const nav=async text=>{await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===${JSON.stringify(text)})`);await button(text);};
+ const closeDialogs=async()=>{await js(`(()=>{const dialogs=[...document.querySelectorAll('[role=dialog]')];dialogs.reverse().forEach(d=>d.querySelector('[aria-label="Close dialog"],[aria-label="Close installment details"]')?.click())})()`);await waitFor(`!document.querySelector('[role=dialog]')`);};
+ assert.equal((await call('post','/access/login',{email:'messages-owner@test.example',password:'Message-Test-12345'})).status,200);
+ const customer=(await call('post','/customers',{name:'Document Test',mobile:'9876543210',address:'Demo Town'})).data;
+ const invoice=(await call('post','/invoices',{customer_id:customer.id,sale_type:'credit',initial_payment:200,issue_date:'2026-10-26',due_date:'2026-11-04',lines:[{description:'Television & speaker',details:'12 month manufacturer warranty',quantity:1,rate:1200,gst_rate:0}]})).data;
+ const estimate=(await call('post','/estimates',{customer_id:customer.id,title:'Quotation',lines:[{description:'Home appliance',quantity:1,rate:500,gst_rate:0}]})).data;
+ const installment=(await call('post','/invoices',{customer_id:customer.id,sale_type:'installment',initial_payment:100,installment_count:3,installment_start_date:'2026-11-04',installment_day:4,lines:[{description:'EMI television',quantity:1,rate:1000,gst_rate:0}]})).data;
+ const payments=(await call('get',`/payments/emi/${installment.installment_plan_id}`)).data;
+ assert.equal((await call('put',`/payments/${payments[0].id}`,{status:'Done',mode:'Cash',payment_date:payments[0].payment_date})).status,200);
+ const repair=(await call('post','/shop/repairs',{customer_name:customer.name,mobile:customer.mobile,device:'Television',issue:'No picture',status:'Received'})).data;
+ assert.ok(invoice.id&&estimate.id&&installment.id&&repair.id);
+ const out=path.join(__dirname,'../.test-data/customer-messages');fs.mkdirSync(out,{recursive:true});
+ await nav('Sales & invoices');await waitFor(`document.querySelectorAll('tbody tr').length>=2`);
+ await js(`[...document.querySelectorAll('tbody tr')].find(r=>r.textContent.includes(${JSON.stringify(invoice.number)})).querySelector('.record-action-trigger').click()`);await waitFor(`document.querySelector('[role=menu]')`);await button('Send SMS');
+ await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.ok((await db.collection('_sms_messages').get()).docs.some(d=>d.data().text.includes(invoice.number)));assert.equal(await js(`Boolean(document.querySelector('.shop-modal'))`),false);
+ async function sharePdf(kind,id,number,name){
+  await js(`window.dispatchEvent(new CustomEvent('shopsuite-share-document',{detail:{kind:${JSON.stringify(kind)},id:${JSON.stringify(id)},number:${JSON.stringify(number)},message:{customer_id:${JSON.stringify(customer.id)},customer_name:'Document Test',phone:'9876543210',template:${JSON.stringify(kind==='payments'?'emiReceipt':kind==='estimates'?'quotation':'invoice')},fields:{invoice:${JSON.stringify(number)},total:'1200',paid:'300',balance:'600',installment:'1 of 3',due:'04 Nov 2026'}}}}))`);
+  await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);
+  const queuedMessages=await db.collection('_sms_messages').get();const text=queuedMessages.docs.map(d=>d.data()).find(m=>m.source.includes(kind==='payments'?'EMI receipt':kind==='estimates'?'Quotation':'Invoice')&&m.text.includes('/document.html#')).text;assert.ok(text.length<=480);const token=text.match(/document\.html#([a-f0-9]{64})/)[1];
+  const metadata=(await db.doc('_document_shares/'+token).get()).data();assert.equal(metadata.revoked,false);
+  const chunks=await db.doc('_document_shares/'+token).collection('chunks').get();const encoded=chunks.docs.sort((a,b)=>a.data().index-b.data().index).map(d=>d.data().data).join('');const pdf=Buffer.from(encoded,'base64');assert.ok(pdf.subarray(0,5).equals(Buffer.from('%PDF-')));fs.writeFileSync(path.join(out,name+'.pdf'),pdf);
+  assert.equal(await js(`Boolean(document.querySelector('.shop-modal'))`),false);
+  const queued=await db.collection('_sms_messages').get();assert.ok(queued.docs.some(d=>d.data().text.includes(token)));
+  await closeDialogs();return token;
+ }
+ const invoiceShare=await sharePdf('invoices',invoice.id,invoice.number,'invoice');
+ const receiptShare=await sharePdf('payments',payments[0].id,'EMI receipt','emi-receipt');
+ const estimateShare=await sharePdf('estimates',estimate.id,estimate.number,'quotation');
+ customerWindow=new BrowserWindow({show:false,width:950,height:1050,webPreferences:{partition:'anonymous-customer'}});
+ await customerWindow.loadURL('http://localhost:3000/document.html#'+invoiceShare);await waitFor(`!document.getElementById('download').hidden&&document.querySelector('#preview canvas[data-ready="true"]')`,customerWindow);
+ assert.equal(await js(`document.getElementById('download').download`,customerWindow),invoice.number+'.pdf');
+ await customerWindow.loadURL('http://localhost:3000/document.html#'+receiptShare);await waitFor(`document.getElementById('download').download==='EMI_receipt.pdf'&&document.querySelector('#preview canvas[data-ready="true"]')`,customerWindow);
+ customerWindow.setSize(390,844);await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))',customerWindow);assert.ok(await js(`document.documentElement.scrollWidth<=innerWidth+1`,customerWindow));fs.writeFileSync(path.join(out,'mobile-preview.png'),(await customerWindow.webContents.capturePage()).toPNG());
+ // Anonymous public access is get-only; revoked and expired links stop working.
+ const rest='http://127.0.0.1:8089/v1/projects/'+project+'/databases/(default)/documents/';
+ let response=await fetch(rest+'_document_shares/'+invoiceShare);assert.equal(response.status,200);
+ response=await fetch(rest+'_document_shares');assert.equal(response.status,403);
+ response=await fetch(rest+'_document_shares/'+invoiceShare+'/chunks/0',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{data:{stringValue:'tampered'}}})});assert.equal(response.status,403);
+ assert.equal((await call('post',`/document-shares/${invoiceShare}/revoke`)).status,200);
+ response=await fetch(rest+'_document_shares/'+invoiceShare);assert.equal(response.status,403);response=await fetch(rest+'_document_shares/'+invoiceShare+'/chunks/0');assert.equal(response.status,403);
+ await db.doc('_document_shares/'+estimateShare).update({expires_at:new Date(Date.now()-1000)});response=await fetch(rest+'_document_shares/'+estimateShare);assert.equal(response.status,403);
+ await nav('Credit accounts / Khata');await waitFor(`document.querySelector('.record-action-trigger')`);await button('SMS balance');await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.ok((await db.collection('_sms_messages').get()).docs.some(d=>d.data().text.includes('YOUR ACCOUNT BALANCE')));await closeDialogs();
+ await nav('Installment payments');await waitFor(`document.querySelector('.record-action-trigger')`);await button('SMS receipt');await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.ok((await db.collection('_sms_messages').get()).docs.some(d=>d.data().text.includes('Received: Rs.')));await closeDialogs();await button('SMS reminder');await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.ok((await db.collection('_sms_messages').get()).docs.some(d=>d.data().text.includes('due')));await closeDialogs();
+ await nav('Installment plans');await waitFor(`document.querySelector('tbody tr')`);await js(`document.querySelector('tbody tr').click()`);await waitFor(`document.querySelector('[aria-label="Actions for installment plan"]')`);await button('SMS plan details');await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.ok((await db.collection('_sms_messages').get()).docs.some(d=>d.data().text.includes('YOUR INSTALLMENT PLAN')));await closeDialogs();
+ await nav('Repairs & service');await waitFor(`document.querySelector('.record-action-trigger')`);await button('SMS job update');await waitFor(`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.ok((await db.collection('_sms_messages').get()).docs.some(d=>d.data().text.includes(repair.number)));await closeDialogs();
+ console.log('PASS: invoice, quotation and EMI receipt PDFs generated and queued with links; anonymous downloads, public-list denial, immutable chunks, revocation/expiry; invoice, Khata, EMI receipt/reminder/plan and repair buttons. Local emulators only; no real SMS sent.');
+}
+app.whenReady().then(run).catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{win?.destroy();customerWindow?.destroy();app.exit(process.exitCode||0);});

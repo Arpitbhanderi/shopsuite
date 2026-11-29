@@ -1,0 +1,32 @@
+# For one cloud VM with Docker installed and a domain pointing to its static IP.
+services:
+  shop:
+    build:
+      context: ..
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set the HTTPS shop website address}
+      INITIAL_SHOP_FILE: /run/secrets/shop-migration.json
+      FIREBASE_CONFIG_PATH: /run/secrets/firebaseServiceAccountKey.json
+    volumes:
+      - shop-data:/data
+      - ./secrets:/run/secrets:ro
+    expose:
+      - '5000'
+    stop_grace_period: 30s
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SHOP_DOMAIN: ${SHOP_DOMAIN:?Set the shop website domain without https}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+volumes:
+  shop-data:
+  certificates:
+  caddy-config:

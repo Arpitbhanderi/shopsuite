@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="{{LANGUAGE}}"><head><meta charset="utf-8"><title>{{DOCUMENT_TITLE}} {{INVOICE_NUMBER}}</title>
+<style>
+html{-webkit-text-size-adjust:none;text-size-adjust:none}
+*{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}body{margin:0;background:#eee;color:#222;font:12px/1.4 'Nirmala UI','Shruti',Arial,sans-serif}.page{width:{{WIDTH}}mm;height:{{HEIGHT}}mm;margin:10px auto;background:white;border:2px solid #e91e63;display:flex;flex-direction:column;padding:0}.header{flex-shrink:0;background:#e91e63;color:white;display:flex;justify-content:space-between;gap:12px;padding:8px 10px}.brand{flex:1;min-width:0}.company{font-family:"Segoe UI","Nirmala UI",Arial,sans-serif;font-size:28px;line-height:1.12;font-weight:900;letter-spacing:-.7px;text-shadow:0 1px 1px #9b144450}.tagline{font-family:"Segoe UI",Arial,sans-serif;font-size:10px;line-height:1.3;font-weight:600;margin-top:5px;max-width:none;white-space:nowrap;letter-spacing:.1px}.contact{flex:0 0 43%;text-align:right;font-size:11px;line-height:1.3}.details,.customer{flex-shrink:0;padding:8px 10px;border-bottom:1px solid #e91e63;overflow-wrap:anywhere}.details{display:flex;justify-content:space-between;gap:8px}.table-section{margin:8px 10px;flex:1 1 0;min-height:0;overflow:hidden}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #e91e63;padding:3px 4px;overflow-wrap:anywhere;vertical-align:top}th{background:#e91e63;color:white}th:nth-child(1){width:8%}th:nth-child(2){width:42%}th:nth-child(3){width:12%}td:nth-child(3){white-space:nowrap;overflow-wrap:normal;padding-left:3px;padding-right:3px}th:nth-child(4),th:nth-child(5){width:19%}td:nth-child(n+3){text-align:right}small{font-size:10px}.bottom{flex-shrink:0;padding:6px 10px;display:flex;gap:10px;border-top:1px solid #e91e63}.notes{flex:1;white-space:normal;overflow-wrap:anywhere}.totals{text-align:right;flex:0 0 auto;max-width:38%;background:#fce4ec;padding:6px;font-size:11px;line-height:1.4}.grand{font-size:16px;font-weight:bold}.footer{flex-shrink:0;display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid #e91e63}.continuation{display:none}.page.continued .totals,.page.continued .notes{display:none}.page.continued .continuation{display:block}.page.continued .bottom{min-height:35px}
+.customer{padding:5px 10px}.customer-main{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.customer-main>strong:first-child{flex:1;min-width:0}.customer-mobile{text-align:right;flex-shrink:0}.customer-address{display:block;margin-top:2px}.table-section{margin-top:0}.payment{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 10px;border-top:1px solid #e91e63;flex-shrink:0}.bank{overflow-wrap:anywhere;flex:1;min-width:0;font-size:12px;line-height:1.45}.qr-area{text-align:center;flex-shrink:0}.qr-box{width:25mm;height:25mm;border:1px dashed #bbb;display:flex;align-items:center;justify-content:center;font-size:10px;color:#777}.qr-box:has(img){border:0}.qr-box img{display:block;width:100%;height:100%;object-fit:contain}.page.continued .payment{display:none}
+.page.compact .payment{padding:3px 10px}.page.compact .bank{line-height:1.3}.page.compact .qr-box{width:22mm;height:22mm}.page.compact .bottom{padding:3px 10px}.page.compact .footer{padding:6px 10px}
+.page.dense .qr-box{width:20mm;height:20mm}.page.dense .header{padding:6px 10px}.page.dense .details{padding:5px 10px}.page.dense .customer{padding:4px 10px}
+.page.continued .bottom{margin-top:auto}
+.payment{margin-top:auto}
+.page.spaced td{padding-top:calc(var(--row-pad-top) + var(--row-space));padding-bottom:calc(var(--row-pad-bottom) + var(--row-space));vertical-align:middle}
+.table-section{flex:0 0 auto;overflow:visible}.table-section table{font-size:13px;line-height:1.35}.table-section th,.table-section td{padding:3px 5px;vertical-align:middle}.doc-line-detail,.table-section small{font-size:11.5px;line-height:1.35}
+.has-discount th:nth-child(1){width:6%}.has-discount th:nth-child(2){width:34%}.has-discount th:nth-child(3){width:12%}.has-discount th:nth-child(4),.has-discount th:nth-child(5),.has-discount th:nth-child(6){width:16%}
+@page{size:{{PAPER}} portrait;margin:6mm}@media print{body{background:white}.page{display:block;position:relative;width:100%;max-width:{{WIDTH}}mm;margin:0;break-after:page}.page:last-child{break-after:auto}tr{break-inside:avoid}}
+@media print{.page .payment{position:absolute;left:0;right:0;bottom:calc(var(--footer-height) + var(--bottom-height));height:var(--payment-height);margin-top:0}.page .bottom{position:absolute;left:0;right:0;bottom:var(--footer-height);height:var(--bottom-height);margin-top:0}.page .footer{position:absolute;left:0;right:0;bottom:0;height:var(--footer-height);margin-top:0}}
+.product-name-detailed{font-weight:600}.bottom{border-top:1px solid #e91e63}.monochrome{color:#000}.monochrome .header,.monochrome th{background:#fff;color:#000}.monochrome .page,.monochrome th,.monochrome td,.monochrome .details,.monochrome .customer,.monochrome .payment,.monochrome .bottom,.monochrome .footer{border-color:#000}.monochrome .totals{background:#fff}.monochrome .company{text-shadow:none}.monochrome .qr-box img{filter:grayscale(1)}
+.installment-summary{flex-shrink:0;margin:2px 10px 10px;border:1px solid #e91e63;padding:8px 10px;break-inside:avoid}.installment-summary h2{margin:0 0 6px;font-size:13px;font-weight:700;color:#222}.installment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 16px}.installment-field{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11.5px;line-height:1.35;overflow-wrap:anywhere}.installment-field span{color:#555}.installment-field strong{text-align:right;font-weight:600;min-width:0}.page.continued .installment-summary{display:none}.monochrome .installment-summary{border-color:#000}.monochrome .installment-field span{color:#000}
+.gst-table{table-layout:auto}.table-section .gst-table{font-size:10px}.gst-table th,.gst-table td{width:auto!important;padding:3px!important;overflow-wrap:normal}.gst-table th{font-size:9px;text-align:center;white-space:normal}.gst-table td{white-space:nowrap;vertical-align:top!important}.gst-table td:nth-child(2){width:30%!important;white-space:normal;overflow-wrap:anywhere}.gst-table td:first-child{width:4%!important}.gst-table .doc-line-detail{font-size:9px}.gst-table tfoot{font-weight:bold}.page.continued tfoot{display:none}
+</style></head><body class="{{COLOR_CLASS}}">
+<section class="page"><div class="header"><div class="brand"><div class="company">{{SHOP_NAME}}</div><div class="tagline">{{SHOP_TAGLINE}}</div></div><div class="contact"><strong>{{SHOP_ADDRESS}}</strong><br>{{SHOP_PHONE}}{{GSTIN_LINE}}</div></div>
+<div class="details"><strong>{{DOCUMENT_TITLE}}</strong><span>{{NUMBER_LABEL}}: {{INVOICE_NUMBER}}<br>{{DATE_LABEL}}: {{INVOICE_DATE}}</span></div>
+<div class="customer"><div class="customer-main"><strong>{{NAME_LABEL}}: {{CUSTOMER_NAME}}</strong>{{CUSTOMER_MOBILE_LINE}}</div>{{CUSTOMER_ADDRESS_LINE}}</div>
+<div class="table-section"><table class="{{DISCOUNT_TABLE_CLASS}}"><thead>{{TABLE_HEADER}}</thead><tbody>{{TABLE_ROWS}}</tbody>{{TABLE_TOTAL}}</table></div>
+{{INSTALLMENT_SUMMARY}}
+<div class="payment"><div class="bank"><strong>{{BANK_TITLE}}</strong><br><strong>{{BANK_NAME}}</strong><br>{{BRANCH_LABEL}}: {{BANK_BRANCH}}<br>{{ACCOUNT_LABEL}}: <strong>{{BANK_ACCOUNT}}</strong><br>{{IFSC_LABEL}}: <strong>{{BANK_IFSC}}</strong></div><div class="totals">{{SUMMARY}}<div class="grand">{{TOTAL_LABEL}}: &#8377;{{TOTAL_AMOUNT}}</div></div><div class="qr-area"><div class="qr-box">{{PAYMENT_QR}}</div><small>{{QR_LABEL}}</small></div></div>
+<div class="bottom"><div class="notes">{{DOCUMENT_NOTES}}</div><div class="continuation">{{CONTINUED_LABEL}}</div></div>
+<div class="footer"><span>{{SHOP_NAME}}</span><span class="page-number"></span></div></section>
+<script>
+window.printReady=false;
+async function paginate(){
+  // Measurements use the final fonts and QR dimensions, at physical paper size.
+  document.body.getBoundingClientRect();
+  await document.fonts.ready;
+  await Promise.all(Array.from(document.images).map(img=>img.decode().catch(()=>{})));
+  const first=document.querySelector('.page');
+  // Fit the complete store tagline within its own column before measuring pages.
+  const tagline=first.querySelector('.tagline');
+  if(tagline){
+    let size=parseFloat(getComputedStyle(tagline).fontSize);
+    while(tagline.scrollWidth>tagline.clientWidth+0.5 && size>7){
+      size=Math.max(7,size-0.1);tagline.style.fontSize=size+'px';
+    }
+  }
+  const template=first.cloneNode(true);
+  template.querySelector('tbody').replaceChildren();
+  const remaining=Array.from(first.querySelectorAll('tbody tr'));
+  first.querySelector('tbody').replaceChildren();
+  let page=first;
+  function nextPage(){const next=template.cloneNode(true);document.body.append(next);return next;}
+  function fits(p,reserve=0){
+    const required=Array.from(p.children).reduce((height,part)=>{
+      const css=getComputedStyle(part);
+      const spacer=part.classList.contains('payment')||(p.classList.contains('continued')&&part.classList.contains('bottom'));
+      const top=spacer?0:parseFloat(css.marginTop)||0;
+      return height+part.getBoundingClientRect().height+top+(parseFloat(css.marginBottom)||0);
+    },0);
+    return required<=p.clientHeight+0.25-reserve;
+  }
+  while(remaining.length){
+    const body=page.querySelector('tbody');
+    // Try all remaining items together with the complete payment footer first.
+    body.append(...remaining);
+    if(fits(page)){remaining.length=0;break;}
+    page.classList.add('compact');
+    if(fits(page)){remaining.length=0;break;}
+    // Compact the surrounding sections while keeping readable item text and padding.
+    page.classList.add('dense');
+    if(fits(page)){remaining.length=0;break;}
+    // Only create a continuation when every measured layout needs another page.
+    body.replaceChildren();page.classList.add('continued');
+    while(remaining.length){
+      const row=remaining[0];body.append(row);
+      if(!fits(page)&&body.children.length>1){row.remove();break;}
+      remaining.shift();
+      if(!fits(page)){
+        // A single unusually tall description can flow without being clipped.
+        page.style.height='auto';page.style.minHeight='{{HEIGHT}}mm';
+        page.querySelector('.table-section').style.overflow='visible';break;
+      }
+    }
+    // Keep every fitting row on this sheet. When only the totals need another
+    // sheet, carry just the last real item so there is no totals-only page.
+    if(!remaining.length&&body.children.length>1){
+      const row=body.lastElementChild;row.remove();remaining.push(row);
+    }
+    if(!remaining.length){page.classList.remove('continued');page.style.height='auto';page.style.minHeight='{{HEIGHT}}mm';page.querySelector('.table-section').style.overflow='visible';break;}
+    page=nextPage();
+  }
+  const pages=Array.from(document.querySelectorAll('.page'));
+  pages.forEach((p,i)=>{
+    p.querySelector('.page-number').textContent='{{PAGE_LABEL}} '+(i+1)+' / '+pages.length;
+    // Keep measured row grouping and place bottom sections directly after items.
+    p.style.height='{{HEIGHT}}mm';p.style.minHeight='{{HEIGHT}}mm';
+    p.querySelector('.table-section').style.flex='0 0 auto';
+    p.querySelector('.table-section').style.overflow='visible';
+    p.style.setProperty('--footer-height',p.querySelector('.footer').getBoundingClientRect().height+'px');
+    p.style.setProperty('--bottom-height',p.querySelector('.bottom').getBoundingClientRect().height+'px');
+    p.style.setProperty('--payment-height',p.querySelector('.payment').getBoundingClientRect().height+'px');
+  });
+  // Distribute the continuation sheet's spare space inside the real item rows.
+  // Do this after pagination so spacing never pushes an extra item to another page.
+  pages.filter(p=>p.classList.contains('continued')).forEach(p=>{
+    const rows=p.querySelectorAll('tbody tr');
+    const spare=parseFloat(getComputedStyle(p.querySelector('.bottom')).marginTop)||0;
+    if(!rows.length||spare<=1)return;
+    const cell=getComputedStyle(rows[0].firstElementChild);
+    p.style.setProperty('--row-pad-top',cell.paddingTop);
+    p.style.setProperty('--row-pad-bottom',cell.paddingBottom);
+    p.classList.add('spaced');
+    let low=0,high=spare/(rows.length*2);
+    // Measured fitting accounts for fractional pixel rounding in table cells.
+    for(let step=0;step<12;step++){
+      const extra=(low+high)/2;p.style.setProperty('--row-space',extra+'px');
+      if(fits(p,1))low=extra;else high=extra;
+    }
+    p.style.setProperty('--row-space',low+'px');
+  });
+  window.printReady=true;
+  window.parent.postMessage({type:'shopsuite-print-ready'},window.parent.location.origin);
+}
+paginate();
+</script></body></html>

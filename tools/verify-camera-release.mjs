@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const base = 'https://your-firebase-project.web.app';
+const local = JSON.parse(fs.readFileSync('frontend/dist-firebase/shopsuite-app.json'));
+const live = await (await fetch(base + '/shopsuite-app.json', { cache: 'no-store' })).json();
+assert.equal(live.buildId, local.buildId);
+const html = await (await fetch(base)).text();
+const script = html.match(/src="([^"]+\.js)"/)[1];
+const code = await (await fetch(new URL(script, base))).text();
+for (const control of ['Retry camera', 'Camera permissions', 'openCameraSettings']) assert.ok(code.includes(control), control);
+console.log('PASS: live build matches local; scanner retry and camera settings controls published');

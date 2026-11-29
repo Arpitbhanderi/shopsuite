@@ -1,0 +1,11 @@
+Item Code,Item Name,Item Group,Brand,Default Unit of Measure,GST Rate (%),HSN Code,Opening Stock,Valuation Rate,Standard Selling Rate,Warranty Period (in days),Description,Barcode (Barcodes)
+DEMO-TV32,32 inch LED Smart TV,Television,DemoBrand,Nos,18,8528,5,9000,11500,365,Sample catalogue item,
+DEMO-TV43,43 inch 4K Smart TV,Television,DemoBrand,Nos,18,8528,3,17000,21500,365,Sample catalogue item,
+DEMO-FRG190,190 L Single Door Refrigerator,Refrigerator,DemoCool,Nos,18,8418,4,12500,15500,365,Sample catalogue item,
+DEMO-WM7,7 kg Front Load Washing Machine,Washing Machine,DemoWash,Nos,18,8450,2,21000,25900,730,Sample catalogue item,
+DEMO-FAN1200,1200 mm Ceiling Fan,Fan,DemoAir,Nos,18,8414,20,1400,1850,730,Sample catalogue item,
+DEMO-LED9,9 W LED Bulb,Lighting,DemoLite,Nos,12,8539,100,55,90,365,Sample catalogue item,
+DEMO-IRON,1000 W Dry Iron,Small Appliance,DemoHome,Nos,18,8516,10,650,899,730,Sample catalogue item,
+DEMO-MIX750,750 W Mixer Grinder,Small Appliance,DemoHome,Nos,18,8509,6,2600,3299,730,Sample catalogue item,
+DEMO-CBL15,1.5 sq mm Copper Wire (90 m),Wiring,DemoWire,Roll,18,8544,15,1500,1950,0,Sample catalogue item,
+DEMO-SW6,6 A Modular Switch,Wiring,DemoWire,Nos,18,8536,200,30,48,0,Sample catalogue item,
