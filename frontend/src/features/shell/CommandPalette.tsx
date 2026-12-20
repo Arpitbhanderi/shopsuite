@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Boxes, FileText, IndianRupee, LayoutGrid, ScanLine, Search, User } from 'lucide-react';
+import { Boxes, FileText, IndianRupee, LayoutGrid, ScanLine, Search, User, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useUIStore, type EntityKind, type PageId } from '../../store/index';
 import { canOpen, useAccess } from '../../services/access';
@@ -55,18 +55,16 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     const rankedPages = q
       ? smartRank(pages, q, (t) => `${t.label} ${hubLabel(t.hub)} ${t.hint} ${t.keywords || ''}`)
       : [];
-    rankedPages
-      .slice(0, q ? PER_GROUP : 0)
-      .forEach((t) =>
-        out.push({
-          key: `page:${t.id}`,
-          group: 'Go to',
-          icon: LayoutGrid,
-          title: t.label === hubLabel(t.hub) ? t.label : `${hubLabel(t.hub)}: ${t.label}`,
-          detail: t.hint,
-          run: go(t.page, t.params),
-        }),
-      );
+    rankedPages.slice(0, q ? PER_GROUP : 0).forEach((t) =>
+      out.push({
+        key: `page:${t.id}`,
+        group: 'Go to',
+        icon: LayoutGrid,
+        title: t.label === hubLabel(t.hub) ? t.label : `${hubLabel(t.hub)}: ${t.label}`,
+        detail: t.hint,
+        run: go(t.page, t.params),
+      }),
+    );
     if (!q) {
       // With nothing typed, offer the everyday places.
       ['bills', 'overdue', 'khata', 'products', 'sales-insights', 'emi-insights']
@@ -162,13 +160,18 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
+    } else if (e.key === 'Tab') {
+      // Find is a modal: focus stays between the search box and its close button.
+      const close = document.getElementById('find-close');
+      e.preventDefault();
+      (document.activeElement === input.current ? close : input.current)?.focus();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((a) => Math.min(results.length - 1, a + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((a) => Math.max(0, a - 1));
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && e.target === input.current) {
       e.preventDefault();
       pick(active);
     }
@@ -182,22 +185,27 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     <div className="shop-find-layer">
       <button className="shop-find-scrim" aria-label="Close search" onClick={onClose} tabIndex={-1} />
       <div className="shop-find-panel" role="dialog" aria-modal="true" aria-label="Find" onKeyDown={onKey}>
-        <label className="shop-find-input">
-          <Search size={18} aria-hidden="true" />
-          <input
-            ref={input}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Customer, mobile, bill number, product, serial or page"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="find-results"
-            aria-activedescendant={results.length ? `find-${active}` : undefined}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <kbd>Esc</kbd>
-        </label>
+        <div className="shop-find-bar">
+          <label className="shop-find-input">
+            <Search size={18} aria-hidden="true" />
+            <input
+              ref={input}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Customer, mobile, bill number, product, serial or page"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="find-results"
+              aria-activedescendant={results.length ? `find-${active}` : undefined}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <button id="find-close" type="button" className="shop-find-close" aria-label="Close Find" onClick={onClose}>
+            <span className="shop-find-close-key">Esc</span>
+            <X size={20} aria-hidden="true" className="shop-find-close-icon" />
+          </button>
+        </div>
         <ul id="find-results" role="listbox" aria-label="Results" className="shop-find-results">
           {results.map((r, i) => {
             const Icon = r.icon;

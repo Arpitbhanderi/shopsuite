@@ -26,6 +26,7 @@ import CollectionHub from './features/collections/CollectionHub';
 import { ErrorBoundary, Toaster } from './ui';
 import MobileBar, { useTableLabels } from './features/mobile/MobileBar';
 import AreaBar from './features/shell/AreaBar';
+import { useShopName } from './services/shopName';
 import { openFind } from './features/shell/CommandPalette';
 import SalesInsights from './features/insights/SalesInsights';
 import EmiInsights from './features/insights/EmiInsights';
@@ -36,6 +37,7 @@ const App: React.FC = () => {
   useHashRoute();
   useTableLabels();
   const { staff } = useAccess();
+  const { name: shopName } = useShopName();
   const lastRevision = useRef<number | null>(null);
   const pendingRefresh = useRef(false);
   const [view, setView] = useState(0),
@@ -219,7 +221,7 @@ const App: React.FC = () => {
         <button aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
           <Menu size={22} />
         </button>
-        <strong>ShopSuite</strong>
+        <strong>{shopName}</strong>
         <span className={connected ? 'shop-online' : 'shop-offline'}>{connected ? 'Connected' : 'Offline'}</span>
         <button aria-label="Find" onClick={openFind}>
           <Search size={20} />
@@ -250,7 +252,7 @@ const App: React.FC = () => {
           </ErrorBoundary>
         </RefreshContext.Provider>
         <Toaster />
-        <MobileBar onMore={() => setMenu(true)} />
+        <MobileBar onMore={() => setMenu(true)} menuOpen={menu} />
       </div>
     </div>
   );

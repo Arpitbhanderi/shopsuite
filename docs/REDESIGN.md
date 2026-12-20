@@ -118,6 +118,10 @@ Taken from the shop's own khata book rather than a SaaS kit: ruled paper, entrie
 
 No data is added, moved or changed: the analytics read the collections the app already loads, so there is no migration. Business rules, the backend, the Firebase engine, print layouts, the Electron and Android shells, staff roles and every existing page and action are as they were. The old Installment dashboard component stays in the code; its address opens the new page.
 
+## Finish review fixes
+
+An impeccable finish review of this branch found twelve fixes; all are in. Find has a close button on phones and keeps keyboard focus; Today waits for installments before saying nothing is waiting, and a failed load says so with Try again (the Insights pages too); input borders meet 3:1; old pink, teal and blue leftovers in bills, khata, row menus, toasts and Messages now follow the ledger palette; the phone tab row keeps the open tab in view and fades at the edge, and a one-tab area shows no empty bar; focus rings on tabs are no longer clipped; the + sheet takes focus, closes on Escape and More shows as current for areas not on the bar; menu greys meet 4.5:1; segmented buttons drop an invalid attribute and get a hover; a disabled primary button no longer darkens; Today has one New bill (in the area bar); phone card labels are sentence case; the phone header and rail use the shop's own name (and its Gujarati name from Settings); every chart has a Show the numbers table; page content lines up with the tab row on wide screens.
+
 ## Not done, or for later
 
 - No screenshots: this cloud computer has no browser, and Electron's binary isn't installed here. Please look at it on the counter PC (`npm run dev` or `npm run desktop`) before merging.

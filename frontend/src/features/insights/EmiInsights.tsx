@@ -15,7 +15,7 @@ const dayLabel = (iso: string) => {
 };
 
 export default function EmiInsights() {
-  const { emis, payments, visits, loading, error } = useShopData(['emis', 'payments', 'visits']);
+  const { emis, payments, visits, loading, error, reload } = useShopData(['emis', 'payments', 'visits']);
   const setCurrentPage = useUIStore((s) => s.setCurrentPage);
   const a = useMemo(() => emiAnalytics(emis, payments, visits), [emis, payments, visits]);
 
@@ -49,12 +49,15 @@ export default function EmiInsights() {
         </div>
       </header>
       {error && (
-        <p role="alert" className="ui-alert">
-          {error}
-        </p>
+        <div role="alert" className="ui-alert">
+          <span>{`Installments could not load: ${error}. Check the connection, then try again.`}</span>
+          <button className="shop-secondary" onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
       )}
 
-      {!emis.length ? (
+      {error && !emis.length ? null : !emis.length ? (
         <EmptyState title="No installment plans yet">
           Sell on shop installments from a bill, or add a plan in Collect, Plans.
         </EmptyState>

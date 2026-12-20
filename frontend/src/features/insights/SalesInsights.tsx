@@ -68,7 +68,7 @@ export function PeriodPicker({ period, choose }: ReturnType<typeof usePeriod>) {
           <button
             key={key}
             aria-pressed={period.key === key}
-            aria-selected={period.key === key}
+
             onClick={() => choose(key)}
           >
             {label}
@@ -99,7 +99,7 @@ export function PeriodPicker({ period, choose }: ReturnType<typeof usePeriod>) {
 }
 
 export default function SalesInsights() {
-  const { invoices, products, loading, error } = useShopData(['invoices', 'products']);
+  const { invoices, products, loading, error, reload } = useShopData(['invoices', 'products']);
   const picker = usePeriod('month');
   const { period } = picker;
   const before = previousPeriod(period);
@@ -142,12 +142,15 @@ export default function SalesInsights() {
       </header>
       <PeriodPicker key={`${period.from}:${period.to}`} {...picker} />
       {error && (
-        <p role="alert" className="ui-alert">
-          {error}
-        </p>
+        <div role="alert" className="ui-alert">
+          <span>{`Sales could not load: ${error}. Check the connection, then try again.`}</span>
+          <button className="shop-secondary" onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
       )}
 
-      {!now.bills && !now.sales ? (
+      {error && !invoices.length ? null : !now.bills && !now.sales ? (
         <EmptyState title="No sales in this period">
           Pick a longer period, or make a bill in Sell to see it here.
         </EmptyState>
@@ -282,14 +285,14 @@ export default function SalesInsights() {
                 <div className="ui-segment" role="group" aria-label="Rank products by">
                   <button
                     aria-pressed={productView === 'revenue'}
-                    aria-selected={productView === 'revenue'}
+
                     onClick={() => setProductView('revenue')}
                   >
                     Revenue
                   </button>
                   <button
                     aria-pressed={productView === 'profit'}
-                    aria-selected={productView === 'profit'}
+
                     onClick={() => setProductView('profit')}
                   >
                     Profit
@@ -334,15 +337,13 @@ export default function SalesInsights() {
             <Panel title="Brands" detail="Revenue before GST by the brand on the product.">
               <ShareRows
                 empty="No catalogue items sold in this period."
-                rows={now.brands
-                  .slice(0, 8)
-                  .map((b) => ({
-                    key: b.key,
-                    label: b.label,
-                    value: b.revenue,
-                    share: b.share,
-                    note: b.margin === null ? undefined : `${percent(b.margin, 1)} margin`,
-                  }))}
+                rows={now.brands.slice(0, 8).map((b) => ({
+                  key: b.key,
+                  label: b.label,
+                  value: b.revenue,
+                  share: b.share,
+                  note: b.margin === null ? undefined : `${percent(b.margin, 1)} margin`,
+                }))}
               />
             </Panel>
 

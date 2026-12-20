@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BarChart3, Boxes, CalendarPlus, Home, IndianRupee, Menu, Plus, Receipt, ScanLine, Search, Settings, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useUIStore, type PageId } from '../../store/index';
@@ -23,13 +23,33 @@ interface Action {
   run: () => void;
 }
 
-export default function MobileBar({ onMore }: { onMore: () => void }) {
+export default function MobileBar({ onMore, menuOpen = false }: { onMore: () => void; menuOpen?: boolean }) {
   const { currentPage, pageParams, setCurrentPage } = useUIStore();
   const { staff } = useAccess();
   const [sheet, setSheet] = useState(false);
   const [visit, setVisit] = useState(false);
   const allowed = (page: string) => !staff || canOpen(staff.role, page);
   useEffect(() => setSheet(false), [currentPage]);
+  const plus = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // The sheet is a small modal: focus moves into it, Escape closes it, and focus returns to "+".
+  useEffect(() => {
+    if (!sheet) return;
+    sheetRef.current?.querySelector<HTMLButtonElement>('.ui-quick > button')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSheet(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    const back = plus.current;
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const at = document.activeElement;
+      if (back && document.contains(back) && (!at || at === document.body)) back.focus();
+    };
+  }, [sheet]);
 
   // Two areas left of "+", one right of it, then More.
   const tabs = visibleHubs(allowed).slice(0, 3);
@@ -108,7 +128,7 @@ export default function MobileBar({ onMore }: { onMore: () => void }) {
       {sheet && (
         <div className="ui-sheet-layer">
           <button className="ui-sheet-scrim" aria-label="Close quick actions" onClick={() => setSheet(false)} />
-          <div className="ui-sheet" role="dialog" aria-label="Quick actions">
+          <div className="ui-sheet" role="dialog" aria-modal="true" aria-label="Quick actions" ref={sheetRef}>
             <header>
               <strong>Quick actions</strong>
               <button className="ui-icon-button" aria-label="Close" onClick={() => setSheet(false)}>
@@ -136,6 +156,7 @@ export default function MobileBar({ onMore }: { onMore: () => void }) {
         {tabs.slice(0, 2).map(tab)}
         {actions.length > 0 ? (
           <button
+            ref={plus}
             className="ui-mbar-plus"
             aria-label="Quick actions"
             aria-expanded={sheet}
@@ -147,7 +168,12 @@ export default function MobileBar({ onMore }: { onMore: () => void }) {
           <span />
         )}
         {tabs.slice(2, 3).map(tab)}
-        <button className="ui-mbar-tab" onClick={onMore}>
+        <button
+          className="ui-mbar-tab"
+          aria-expanded={menuOpen}
+          aria-current={!tabs.slice(0, 3).some((h) => h.id === here) ? 'page' : undefined}
+          onClick={onMore}
+        >
           <Menu size={22} />
           <span>More</span>
         </button>

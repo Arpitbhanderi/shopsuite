@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useUIStore } from '../store/index';
 import { locate, visibleHubs } from '../app/navigation';
+import { useShopName } from '../services/shopName';
 import { BarChart3, Settings, Home, Cloud, CloudOff, RefreshCw, Boxes, Receipt, IndianRupee, type LucideIcon } from 'lucide-react';
-import api, { shopAPI } from '../services/api';
+import api from '../services/api';
 import { useAccess, canOpen } from '../services/access';
 
 interface BackupStatus {
@@ -80,18 +81,7 @@ const ICONS: Record<string, LucideIcon> = { Home, Receipt, IndianRupee, Boxes, B
 const Navigation: React.FC = () => {
   const { staff, required } = useAccess();
   const { currentPage, pageParams, setCurrentPage } = useUIStore();
-  const [shopName, setShopName] = useState('ShopSuite');
-  useEffect(() => {
-    const refresh = () => {
-      shopAPI
-        .settings()
-        .then((r) => setShopName(r.data.name))
-        .catch(() => {});
-    };
-    refresh();
-    window.addEventListener('shop-settings-updated', refresh);
-    return () => window.removeEventListener('shop-settings-updated', refresh);
-  }, []);
+  const { name: shopName, local } = useShopName();
   const hubs = visibleHubs((page) => !staff || canOpen(staff.role, page));
   const here = locate(currentPage, pageParams).hub.id;
   return (
@@ -100,7 +90,7 @@ const Navigation: React.FC = () => {
         <img src="/brand-icon.png" alt="" width={32} height={32} />
         <div className="min-w-0">
           <strong>{shopName}</strong>
-          <span>Electrical & electronics</span>
+          {local && <span lang="gu">{local}</span>}
         </div>
       </div>
       <nav className="shop-rail" aria-label="Main">

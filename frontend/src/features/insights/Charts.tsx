@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
 // Small, honest figures for the Insights pages: bars from zero on one scale,
-// values printed on the marks (no legends), exact numbers kept in text for
-// screen readers and for anyone who wants to read rather than look.
+// values printed on the marks (no legends), and every exact number one tap
+// away in a "Show the numbers" table, for keyboards, touch and screen readers.
 
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 /** ₹ with Indian digit grouping, no paise. */
@@ -89,7 +89,7 @@ export interface Column {
   /** A second bar beside the first, on the same scale (for example collected beside due). */
   pair?: number;
   emphasis?: boolean;
-  /** Spoken and shown on focus. */
+  /** The full reading for this column, in the numbers table and the hover tip. */
   title?: string;
 }
 
@@ -157,27 +157,30 @@ export function Columns({
           )}
         </figcaption>
       )}
-      <table className="sr-only">
-        <caption>{name}</caption>
-        <thead>
-          <tr>
-            <th>Period</th>
-            <th>{valueLabel}</th>
-            {partLabel && <th>{partLabel}</th>}
-            {pairLabel && <th>{pairLabel}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((d) => (
-            <tr key={d.key}>
-              <td>{d.title || d.label}</td>
-              <td>{rupees(d.value)}</td>
-              {partLabel && <td>{rupees(d.part || 0)}</td>}
-              {pairLabel && <td>{rupees(d.pair || 0)}</td>}
+      <details className="ins-numbers">
+        <summary>Show the numbers</summary>
+        <table className="shop-table ins-table">
+          <caption>{name}</caption>
+          <thead>
+            <tr>
+              <th>Period</th>
+              <th>{valueLabel}</th>
+              {partLabel && <th>{partLabel}</th>}
+              {pairLabel && <th>{pairLabel}</th>}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.map((d) => (
+              <tr key={d.key}>
+                <td>{d.title || d.label}</td>
+                <td className="num">{rupees(d.value)}</td>
+                {partLabel && <td className="num">{rupees(d.part || 0)}</td>}
+                {pairLabel && <td className="num">{rupees(d.pair || 0)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </figure>
   );
 }

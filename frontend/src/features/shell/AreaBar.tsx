@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useUIStore } from '../../store/index';
 import { canOpen, useAccess } from '../../services/access';
@@ -16,6 +16,11 @@ export default function AreaBar() {
   const { hub, tab } = locate(currentPage, pageParams);
   const tabs = visibleHubs(allowed).find((h) => h.id === hub.id)?.tabs || [];
   const [finding, setFinding] = useState(false);
+  const row = useRef<HTMLElement>(null);
+  // On a phone the tab row scrolls: keep the open tab in view.
+  useEffect(() => {
+    row.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab.id]);
 
   useEffect(() => {
     const typing = () => {
@@ -41,9 +46,9 @@ export default function AreaBar() {
   }, []);
 
   return (
-    <header className="shop-areabar">
+    <header className={`shop-areabar${tabs.length > 1 ? '' : ' is-single'}`}>
       {tabs.length > 1 ? (
-        <nav className="shop-tabs" aria-label={hub.label}>
+        <nav className="shop-tabs" aria-label={hub.label} ref={row}>
           {tabs.map((t) => (
             <button
               key={t.id}

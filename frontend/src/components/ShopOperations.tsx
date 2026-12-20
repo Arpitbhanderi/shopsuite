@@ -18,12 +18,12 @@ import { Empty, Field, Modal, Stat, errorText, money, today } from './ShopUI';
 import { Notice } from './ShopUI';
 import { useUIStore } from '../store/index';
 import { useAccess, canOpen } from '../services/access';
-import { ChevronRight, Receipt, ScanLine } from 'lucide-react';
+import { ChevronRight, ScanLine } from 'lucide-react';
 import { dayKey, planStatus } from '../domain/installments';
 import { receivedOn } from '../services/installmentHistory';
 import { useShopData } from '../data/shopData';
 import { findSerialSale, saleWarrantyEnd } from '../domain/serials';
-import { EntityLink } from '../ui';
+import { EntityLink, Skeleton } from '../ui';
 
 /** Today: what needs the shopkeeper first, then how the day is going. */
 export function ShopOverview() {
@@ -37,12 +37,14 @@ export function ShopOverview() {
   const scan = () => setCurrentPage('purchases', { scan: '1' });
   const refresh = useRefreshKey();
   const plans = useShopData(['emis', 'payments', 'visits']);
-  useEffect(() => {
+  const loadOverview = () => {
+    setError('');
     shopAPI
       .overview()
       .then((r) => setData(r.data))
       .catch((e) => setError(errorText(e)));
-  }, [refresh]);
+  };
+  useEffect(loadOverview, [refresh]);
   const now = new Date();
   const todayKey = dayKey(now);
   const installments = useMemo(() => {
@@ -96,16 +98,26 @@ export function ShopOverview() {
               <ScanLine size={17} /> Scan supplier bill
             </button>
           )}
-          {allowed('billing') && (
-            <button className="shop-primary" onClick={() => setCurrentPage('billing', { new: 'invoice' })}>
-              <Receipt size={17} /> New bill
-            </button>
-          )}
         </div>
       </header>
-      {error && <div className="shop-notice">{error}</div>}
-      {!data ? (
-        <Empty>Loading today…</Empty>
+      {(error || plans.error) && (
+        <div role="alert" className="ui-alert">
+          <span>
+            {error ? `Today's figures could not load: ${error}` : `Installments could not load: ${plans.error}`}. Check the connection, then try again.
+          </span>
+          <button
+            className="shop-secondary"
+            onClick={() => {
+              if (error) loadOverview();
+              if (plans.error) void plans.reload();
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {!data || plans.loading ? (
+        error ? null : <Skeleton rows={6} />
       ) : (
         <>
           <section className="today-needs" aria-label="Needs you">
@@ -120,6 +132,8 @@ export function ShopOverview() {
                   <ChevronRight size={18} aria-hidden="true" />
                 </button>
               ))
+            ) : plans.error ? (
+              <p className="today-clear is-unknown">Installments did not load, so this list may be missing late or due installments.</p>
             ) : (
               <p className="today-clear">Nothing is waiting on you. No overdue installments or bills, no low stock, no open repairs.</p>
             )}
