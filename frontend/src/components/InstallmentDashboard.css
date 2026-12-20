@@ -16,7 +16,7 @@
 .idash-bar-stack{width:100%;max-width:44px;display:flex;flex-direction:column;border-radius:5px 5px 0 0;overflow:hidden;min-height:0;flex:none}
 .idash-bar-stack b{display:block;min-height:2px}
 .idash-bar-label{font-size:12px;color:#636b78;margin-top:6px}
-.idash-bar.is-current .idash-bar-label{color:#1e3a8a;font-weight:700}
+.idash-bar.is-current .idash-bar-label{color:var(--lg-brand-deep);font-weight:700}
 .idash-profit{padding:18px 20px 4px}
 .idash-profit>div>small{color:#636b78;font-size:12px;display:block}
 .idash-profit>div>strong{font-size:26px;font-weight:700;letter-spacing:-.025em}

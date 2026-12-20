@@ -1,3 +1,4 @@
+import { formatDateTime } from '../utils';
 import { formatDate } from '../utils';
 import ActionMenu from './ActionMenu';
 import { useRefreshKey } from '../services/liveRefresh';
@@ -416,7 +417,7 @@ export default function BusinessTools({ section }: { section: keyof typeof title
                 <p>
                   Last successful sync:{' '}
                   {status?.lastSyncAt
-                    ? new Date(status.lastSyncAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+                    ? formatDateTime(status.lastSyncAt)
                     : 'No sync recorded in this session'}
                 </p>
                 {status?.lastError && <p className="text-red-700">{status.lastError}</p>}
@@ -442,7 +443,7 @@ export default function BusinessTools({ section }: { section: keyof typeof title
                   <tbody>
                     {data.map((s: any) => (
                       <tr key={s.id}>
-                        <td>{new Date(s.created_at).toLocaleString('en-IN')}</td>
+                        <td>{formatDateTime(s.created_at)}</td>
                         <td>{s.reason}</td>
                         <td>{Object.values(s.counts).reduce((n: number, v: any) => n + Number(v), 0)}</td>
                         <td>{s.cloud_state}</td>

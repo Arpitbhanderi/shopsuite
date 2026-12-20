@@ -1,3 +1,4 @@
+import { formatDateTime } from '../utils';
 import type { SmsTemplateId, SmsFields } from './messageTemplates';
 export interface SmsDraft {
   phone?: string;
@@ -14,7 +15,7 @@ export function openSms(draft: SmsDraft = {}) {
 }
 export function smsTime(value: any) {
   const date = value?.toDate?.() || (value?.seconds ? new Date(value.seconds * 1000) : value ? new Date(value) : null);
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—';
+  return date && !Number.isNaN(date.getTime()) ? formatDateTime(date) : '—';
 }
 export function smsMillis(value: any) {
   return value?.toMillis?.() || (value?.seconds ? value.seconds * 1000 : value ? new Date(value).getTime() : 0);

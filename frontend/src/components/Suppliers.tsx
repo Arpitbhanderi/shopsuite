@@ -1,3 +1,4 @@
+import { formatDateTime } from '../utils';
 import { useEffect, useState } from 'react';
 import { useRefreshKey } from '../services/liveRefresh';
 import { smartFilter } from '../services/smartSearch';
@@ -60,7 +61,7 @@ function CorrectionHistory({ record }: { record: Row }) {
       {[...record.edit_history].reverse().map((h: Row, i: number) => (
         <div key={i}>
           <strong>
-            {new Date(h.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} · {h.by}
+            {formatDateTime(h.at)} · {h.by}
           </strong>
           <p>{h.reason}</p>
           {h.changes.map((c: Row, j: number) => (

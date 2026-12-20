@@ -673,7 +673,7 @@ const EMIs: React.FC = () => {
                     return (
                       <tr
                         key={emi.id}
-                        className={`hover:bg-blue-50 cursor-pointer ${prog.overdue.count ? 'bg-red-50/40' : ''}`}
+                        className={`hover:bg-gray-50 cursor-pointer ${prog.overdue.count ? 'bg-red-50/40' : ''}`}
                         onClick={() => {
                           setDetailTab('schedule');
                           setDetailEMI(emi);

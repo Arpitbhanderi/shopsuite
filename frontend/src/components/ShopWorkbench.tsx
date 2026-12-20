@@ -1016,6 +1016,7 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                             <td>
                               <span className={`shop-badge ${p.stock <= (p.reorder_level ?? 5) ? 'warning' : ''}`}>
                                 {p.stock} {p.unit || 'Nos'}
+                                {p.stock <= (p.reorder_level ?? 5) ? ' · low' : ''}
                               </span>
                             </td>
                             <td>

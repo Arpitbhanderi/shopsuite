@@ -440,15 +440,20 @@ kbd { font: 600 11px/1 var(--lg-font); padding: 3px 5px; border: 1px solid var(-
 .shop-rail-brand { background: var(--lg-brand); color: #fff; padding: 16px 16px 14px; margin-bottom: 6px; }
 .shop-rail-brand img { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .5); }
 .shop-rail-brand strong { color: #fff; }
-.shop-rail-brand span { color: #fbd3e1; }
+.shop-rail-brand span { color: #fde4ee; }
 .shop-rail > button[aria-current=page] { background: var(--lg-brand-tint); color: var(--lg-brand-deep); box-shadow: inset 3px 0 0 var(--lg-brand); }
 .ui-link { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
 .ui-link:hover { text-decoration-color: currentColor; }
 /* Older Tailwind screens: their blue actions and focus rings take the brand. */
 .bg-blue-600 { background-color: var(--lg-brand) !important; }
 .hover\:bg-blue-700:hover, .bg-blue-700 { background-color: var(--lg-brand-deep) !important; }
-.bg-blue-50, .hover\:bg-blue-50:hover, .bg-blue-100 { background-color: var(--lg-brand-tint) !important; }
+.bg-blue-50, .bg-blue-100 { background-color: var(--lg-brand-tint) !important; }
+@media (hover: hover) { .hover\:bg-blue-50:hover { background-color: var(--lg-brand-tint) !important; } }
 .text-blue-600, .text-blue-700, .text-blue-800, .hover\:text-blue-800:hover { color: var(--lg-brand) !important; }
 .border-blue-200 { border-color: #f3c2d3 !important; }
 .focus\:ring-blue-500:focus { --tw-ring-color: var(--lg-brand) !important; }
 .accent-brand, input[type=checkbox], input[type=radio] { accent-color: var(--lg-brand); }
+
+/* Older pieces still in the old blue: the line item "More" summary and toast notices. */
+.invoice-item-extra > summary { color: var(--lg-brand); }
+.shop-notice { background: var(--lg-leaf) !important; border-color: var(--lg-rule) !important; color: var(--lg-ink) !important; box-shadow: var(--lg-shadow); }

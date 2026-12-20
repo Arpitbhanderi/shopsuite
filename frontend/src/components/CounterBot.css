@@ -4,7 +4,7 @@
 .bot-bubble::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid transparent; pointer-events: none; }
 .bot-bubble.bot-listening::before { border-color: #22c55e; transform: scale(calc(1 + var(--bot-level) * 0.35)); transition: transform 90ms linear; }
 .bot-bubble.bot-thinking::before { border-color: #f59e0b transparent #f59e0b transparent; animation: bot-spin 0.9s linear infinite; }
-.bot-bubble.bot-speaking::before { border-color: #60a5fa; animation: bot-pulse 0.7s ease-in-out infinite alternate; }
+.bot-bubble.bot-speaking::before { border-color: var(--lg-brand-gold); animation: bot-pulse 0.7s ease-in-out infinite alternate; }
 .bot-open { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1b2029; border: 1px solid #cbd5e1; font-size: 15px; font-weight: 700; line-height: 22px; text-align: center; box-shadow: 0 2px 8px #0f1b3233; cursor: pointer; }
 
 .bot-face { position: relative; width: 40px; height: 30px; display: flex; justify-content: center; gap: 10px; padding-top: 4px; flex: none; }

@@ -22,6 +22,14 @@ export const formatDate = (value: any): string => {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+/** "04 Jan 2027, 3:15 pm" in India time: the one date and time format of the app. */
+export const formatDateTime = (value: any): string => {
+  const d = toDate(value);
+  if (!d) return '-';
+  const day = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  return `${day}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`;
+};
+
 export const getStatusColor = (status: string): string => {
   switch (status) {
     case 'Done':
