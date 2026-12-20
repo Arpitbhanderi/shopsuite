@@ -34,7 +34,7 @@ const closed = (r: Row) => ['Replaced', 'Credit received', 'Closed without repla
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const displayDate = (v: string) =>
   v
-    ? new Date(v + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+    ? new Date(v + 'T12:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
     : 'Next visit';
 function scheduled(s: Supplier) {
   if (s.next_visit) return s.next_visit;
@@ -1172,7 +1172,7 @@ export default function Suppliers() {
                         <option value="">Choose unpaid balance</option>
                         {unpaid.map((p) => (
                           <option value={p.id} key={p.id}>
-                            {p.reference || 'Purchase'} · {p.date} · {money(p.balance)} due
+                            {p.reference || 'Purchase'} · {displayDate(p.date)} · {money(p.balance)} due
                           </option>
                         ))}
                       </select>

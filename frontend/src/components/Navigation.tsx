@@ -87,7 +87,7 @@ const Navigation: React.FC = () => {
   return (
     <div className="shop-sidebar">
       <div className="shop-rail-brand">
-        <img src="/brand-icon.png" alt="" width={32} height={32} />
+        <img src="/brand-mark.svg" alt="" width={32} height={32} />
         <div className="min-w-0">
           <strong>{shopName}</strong>
           {local && <span lang="gu">{local}</span>}

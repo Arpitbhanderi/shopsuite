@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import ActionMenu from './ActionMenu';
 import { useRefreshKey } from '../services/liveRefresh';
 import GstProfitReports from './GstProfitReports';
@@ -149,7 +150,7 @@ export function ShopOverview() {
               <h2>Latest bills</h2>
               <button onClick={() => setCurrentPage('billing')}>All bills</button>
             </div>
-            <table className="shop-table">
+            <table className="shop-table phone-recent">
               <thead>
                 <tr>
                   <th>Bill</th>
@@ -166,11 +167,13 @@ export function ShopOverview() {
                       <EntityLink kind="invoice" id={i.id}>
                         {i.number}
                       </EntityLink>
-                      <small>{i.issue_date}</small>
+                      <small>{formatDate(i.issue_date)}</small>
                     </td>
                     <td>{i.customer_name || 'Walk-in customer'}</td>
                     <td className="num">{money(i.total)}</td>
-                    <td className="num">{Number(i.remaining_amount) > 0 ? money(i.remaining_amount) : 'Paid'}</td>
+                    <td className={`num ${Number(i.remaining_amount) > 0 ? 'is-due' : 'is-paid'}`}>
+                      {Number(i.remaining_amount) > 0 ? money(i.remaining_amount) : 'Paid'}
+                    </td>
                     <td>
                       <ActionMenu label={i.number}>
                         <CustomerMessageActions
@@ -218,7 +221,7 @@ export function ShopOverview() {
                       <EntityLink kind="invoice" id={i.id}>
                         {i.number}
                       </EntityLink>
-                      , due {i.due_date}
+                      , due {formatDate(i.due_date)}
                     </small>
                   </span>
                   <strong>{money(i.remaining_amount)}</strong>
@@ -346,7 +349,7 @@ export function StockPurchases() {
               .map((p) => (
                 <tr key={p.id}>
                   <td>
-                    {p.date}
+                    {formatDate(p.date)}
                     <small>
                       {p.reference || 'No supplier bill number'}
                       {p.document_type === 'challan' ? ' · challan' : ''}
@@ -387,7 +390,7 @@ export function StockPurchases() {
               .reverse()
               .map((m) => (
                 <tr key={m.id}>
-                  <td>{m.date}</td>
+                  <td>{formatDate(m.date)}</td>
                   <td>{m.product_name}</td>
                   <td>
                     {m.quantity > 0 ? '+' : ''}
@@ -796,7 +799,7 @@ export function RepairJobs() {
                   </td>
                   <td>
                     <span className="shop-badge">{j.status}</span>
-                    <small>{j.promised_date || 'No promised date'}</small>
+                    <small>{j.promised_date ? formatDate(j.promised_date) : 'No promised date'}</small>
                   </td>
                   <td>{money(j.estimate)}</td>
                   <td>
@@ -870,7 +873,7 @@ export function RepairJobs() {
               label="Warranty job"
               hint={
                 sale
-                  ? `Sold on ${sale.invoice.number} (${sale.invoice.issue_date}) · ${ends ? (ends >= today() ? 'warranty till ' : 'warranty ended ') + ends : 'no warranty on the bill'}`
+                  ? `Sold on ${sale.invoice.number} (${formatDate(sale.invoice.issue_date)}) · ${ends ? (ends >= today() ? 'warranty till ' : 'warranty ended ') + formatDate(ends) : 'no warranty on the bill'}`
                   : !draft.id && String(draft.serial_number || '').trim().length > 3
                     ? 'This serial is not on any bill'
                     : undefined
@@ -1005,7 +1008,7 @@ export function SalesReports() {
               <tr key={i.id}>
                 <td>
                   {i.number}
-                  <small>{i.issue_date}</small>
+                  <small>{formatDate(i.issue_date)}</small>
                 </td>
                 <td>{i.customer_name || 'Walk-in'}</td>
                 <td>{money(Number(i.total) - Number(i.returned_total || 0))}</td>
@@ -1060,7 +1063,7 @@ export function SalesReports() {
               <tr key={r.id}>
                 <td>
                   {r.number}
-                  <small>{r.date}</small>
+                  <small>{formatDate(r.date)}</small>
                 </td>
                 <td>
                   <EntityLink kind="invoice" id={r.invoice_id}>

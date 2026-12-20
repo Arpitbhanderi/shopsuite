@@ -4,7 +4,9 @@
    ui.css, so it re-dresses every existing screen through shared classes.
 
    Colour roles (do not use them for decoration):
-     ink blue  actions, current place, links
+     brand     Zankar Vision magenta from the ZV logo: actions, current place,
+               links, the app bar. The tokens keep their old --lg-blue names
+               so every older rule follows the brand without a rename.
      due red   overdue, owed, errors
      paid green paid, done
      amber     due soon, needs attention
@@ -20,15 +22,21 @@
   --lg-field: #878d81;
   --lg-hover: #fafbf8;
   --lg-rail-hover: #dcdfd6;
-  --lg-bar: #7f8bd0;
-  --lg-bar-strong: #18236b;
+  --lg-bar: #e0608d;
+  --lg-bar-strong: #7a0b32;
   --lg-bar-pair: #4f9a6b;
   --lg-ink: #1b2029;
   --lg-ink-2: #4a5260;
   --lg-ink-3: #636b78;
-  --lg-blue: #2b3a9e;
-  --lg-blue-hover: #222f85;
-  --lg-blue-tint: #e7eaf7;
+  /* Brand: the ZV logo's magenta. 6:1 on white, so it carries text and links too. */
+  --lg-brand: #c21250;
+  --lg-brand-deep: #a10e43;
+  --lg-brand-tint: #fce8ef;
+  --lg-brand-gold: #f6c21c;
+  --lg-brand-gradient: linear-gradient(160deg, #e4286c 0%, #c21250 55%, #a10e43 100%);
+  --lg-blue: var(--lg-brand);
+  --lg-blue-hover: var(--lg-brand-deep);
+  --lg-blue-tint: var(--lg-brand-tint);
   --lg-red: #b3261e;
   --lg-red-tint: #fbe9e7;
   --lg-green: #1e6b3e;
@@ -345,7 +353,7 @@ kbd { font: 600 11px/1 var(--lg-font); padding: 3px 5px; border: 1px solid var(-
   .ui-mbar { background: var(--lg-leaf); border-top-color: var(--lg-rule); box-shadow: none; }
   .ui-mbar-tab { color: var(--lg-ink-3); }
   .ui-mbar-tab[aria-current=page] { color: var(--lg-blue); }
-  .ui-mbar-plus { background: var(--lg-blue); box-shadow: 0 4px 12px rgba(43, 58, 158, .35); border-color: var(--lg-leaf); }
+  .ui-mbar-plus { background: var(--lg-blue); box-shadow: 0 4px 12px rgba(194, 18, 80, .32); border-color: var(--lg-leaf); }
   .ui-quick > button:first-child { background: var(--lg-blue); border-color: var(--lg-blue); }
   .ui-quick-icon { color: var(--lg-blue); }
   .ins-strip { grid-template-columns: 1fr 1fr; }
@@ -426,3 +434,21 @@ kbd { font: 600 11px/1 var(--lg-font); padding: 3px 5px; border: 1px solid var(-
   .shop-find-close-key, .shop-find-help { display: none; }
   .shop-find-close-icon { display: block; }
 }
+
+/* ---------- Brand: Zankar Vision magenta ---------- */
+/* The rail's head carries the logo on the brand colour; the current place is marked in brand. */
+.shop-rail-brand { background: var(--lg-brand); color: #fff; padding: 16px 16px 14px; margin-bottom: 6px; }
+.shop-rail-brand img { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .5); }
+.shop-rail-brand strong { color: #fff; }
+.shop-rail-brand span { color: #fbd3e1; }
+.shop-rail > button[aria-current=page] { background: var(--lg-brand-tint); color: var(--lg-brand-deep); box-shadow: inset 3px 0 0 var(--lg-brand); }
+.ui-link { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.ui-link:hover { text-decoration-color: currentColor; }
+/* Older Tailwind screens: their blue actions and focus rings take the brand. */
+.bg-blue-600 { background-color: var(--lg-brand) !important; }
+.hover\:bg-blue-700:hover, .bg-blue-700 { background-color: var(--lg-brand-deep) !important; }
+.bg-blue-50, .hover\:bg-blue-50:hover, .bg-blue-100 { background-color: var(--lg-brand-tint) !important; }
+.text-blue-600, .text-blue-700, .text-blue-800, .hover\:text-blue-800:hover { color: var(--lg-brand) !important; }
+.border-blue-200 { border-color: #f3c2d3 !important; }
+.focus\:ring-blue-500:focus { --tw-ring-color: var(--lg-brand) !important; }
+.accent-brand, input[type=checkbox], input[type=radio] { accent-color: var(--lg-brand); }

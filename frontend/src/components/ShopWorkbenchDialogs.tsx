@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 // Dialogs used by the sales, estimates, stock and khata workbench. Each takes its
 // state and actions from ShopWorkbench, which owns loading and saving.
 import NumberInput from './NumberInput';
@@ -154,7 +155,7 @@ export function ReceivePaymentDialog({
         history.map((p) => (
           <div className="shop-history" key={p.id}>
             <span>
-              {p.payment_date} · {p.mode}
+              {formatDate(p.payment_date)} · {p.mode}
               <small>{p.notes}</small>
             </span>
             <strong>{money(p.amount)}</strong>

@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import SerialPicker from './SerialPicker';
 import KhataAccount from './KhataAccount';
 import KhataImport from './KhataImport';
@@ -1052,7 +1053,7 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                                   {a.mobile} | {a.city || a.address || 'No address'}
                                 </small>
                                 <small>
-                                  Last purchase {lastPurchase(a) || '-'} | {a.invoices.length} bills
+                                  Last purchase {lastPurchase(a) ? formatDate(lastPurchase(a)) : '-'} | {a.invoices.length} bills
                                 </small>
                               </td>
                               <td>{money(a.total)}</td>
@@ -1096,8 +1097,8 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                                   )}
                                 </strong>
                                 <small>
-                                  {d.issue_date}
-                                  {d.due_date && ` · Due ${d.due_date}`}
+                                  {formatDate(d.issue_date)}
+                                  {d.due_date && ` · Due ${formatDate(d.due_date)}`}
                                 </small>
                               </td>
                               <td>

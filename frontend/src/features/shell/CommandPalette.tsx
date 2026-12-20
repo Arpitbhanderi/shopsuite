@@ -1,3 +1,4 @@
+import { formatDate } from '../../utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boxes, FileText, IndianRupee, LayoutGrid, ScanLine, Search, User, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -108,7 +109,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
             group: 'Bills',
             icon: FileText,
             title: `${i.number}, ${i.customer_name || 'Walk-in'}`,
-            detail: `${i.issue_date}, ${money(Number(i.total) || 0)}${Number(i.remaining_amount) > 0 ? `, ${money(Number(i.remaining_amount))} due` : ''}`,
+            detail: `${formatDate(i.issue_date)}, ${money(Number(i.total) || 0)}${Number(i.remaining_amount) > 0 ? `, ${money(Number(i.remaining_amount))} due` : ''}`,
             run: open('invoice', i.id),
           }),
         );

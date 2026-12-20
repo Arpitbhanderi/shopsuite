@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import ActionMenu from './ActionMenu';
 import { useRefreshKey } from '../services/liveRefresh';
 import { setTemplateDefaults } from '../services/messageTemplates';
@@ -287,7 +288,7 @@ export default function BusinessTools({ section }: { section: keyof typeof title
                         <tr key={p.id}>
                           <td>
                             {p.reference || 'Purchase'}
-                            <small>{p.date}</small>
+                            <small>{formatDate(p.date)}</small>
                           </td>
                           <td>{money(p.total)}</td>
                           <td>{money(p.paid)}</td>
@@ -320,7 +321,7 @@ export default function BusinessTools({ section }: { section: keyof typeof title
                     {s.payments.map((p: any) => (
                       <div className="shop-history" key={p.id}>
                         <span>
-                          {p.date} · {p.mode}
+                          {formatDate(p.date)} · {p.mode}
                           <small>{p.reference}</small>
                         </span>
                         <strong>{money(p.amount)}</strong>
@@ -368,9 +369,9 @@ export default function BusinessTools({ section }: { section: keyof typeof title
                         <small>{r.mobile || 'No mobile recorded'}</small>
                       </td>
                       <td>{r.reference}</td>
-                      <td>{r.due_date || 'Not set'}</td>
+                      <td>{r.due_date ? formatDate(r.due_date) : 'Not set'}</td>
                       <td>{money(r.amount)}</td>
-                      <td>{r.last_contact ? `${r.last_contact.date} · ${r.last_contact.outcome}` : 'Not contacted'}</td>
+                      <td>{r.last_contact ? `${formatDate(r.last_contact.date)} · ${r.last_contact.outcome}` : 'Not contacted'}</td>
                       <td>
                         <ActionMenu label={r.reference}>
                           <CustomerMessageActions

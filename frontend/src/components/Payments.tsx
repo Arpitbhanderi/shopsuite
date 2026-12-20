@@ -224,7 +224,7 @@ const Payments: React.FC = () => {
             );
           })()}
         {/* Summary cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="phone-stat-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <StatCard
             icon={IndianRupee}
             label="Total Collected"
@@ -254,7 +254,7 @@ const Payments: React.FC = () => {
         </div>
 
         {/* Search + filters */}
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
+        <div className="list-filters flex flex-col md:flex-row gap-4 mb-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-3 text-gray-400" size={20} />
             <input
@@ -265,7 +265,7 @@ const Payments: React.FC = () => {
               className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="list-chips flex flex-wrap gap-2">
             <select
               aria-label="Filter by payment mode"
               value={modeFilter}
@@ -293,6 +293,7 @@ const Payments: React.FC = () => {
             {(['All', 'Remaining', 'Overdue', 'Done', 'Received today'] as StatusFilter[]).map((s) => (
               <button
                 key={s}
+                aria-pressed={statusFilter === s}
                 onClick={() => setStatusFilter(s)}
                 className={`px-4 py-2 rounded-lg font-medium text-sm transition ${
                   statusFilter === s ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border hover:bg-gray-50'

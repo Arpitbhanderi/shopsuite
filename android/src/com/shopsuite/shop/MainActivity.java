@@ -74,10 +74,10 @@ public class MainActivity extends Activity {
   @Override public void onCreate(Bundle state){
     super.onCreate(state);
     enterFullScreen();
-    // Brand blue from the app icon, so any visible bar matches the app's header.
-    getWindow().setStatusBarColor(0xff1e40af);
+    // Zankar Vision magenta, the same as the app's header, so the status bar reads as part of it.
+    getWindow().setStatusBarColor(0xffc21250);
     getWindow().setNavigationBarColor(0xffffffff);
-    getWindow().getDecorView().setBackgroundColor(0xff1e40af);
+    getWindow().getDecorView().setBackgroundColor(0xffc21250);
     // Keep the interface clear of system bars on Android 15+, but only of bars that are showing:
     // the app runs full screen, and padding for a hidden status bar left an empty band above the header.
     // The keyboard (ime) is included so adjustResize still lifts fields above it.
@@ -100,8 +100,10 @@ public class MainActivity extends Activity {
     CookieManager.getInstance().setAcceptCookie(true);
     if(!handlePairIntent(getIntent())){if(origin.isEmpty())showPairing();else openShop();}
   }
+  // The status bar stays visible, in the header's magenta with white icons: a hidden bar still left
+  // its height (or a camera cutout's) as an empty light band above the header on many phones.
   private void enterFullScreen(){
-    getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   }
   @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)enterFullScreen();}
   @Override protected void onResume(){

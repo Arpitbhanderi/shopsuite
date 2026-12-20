@@ -1,32 +1,27 @@
 /* ShopSuite on a phone.
    Phones are where the shop mostly works (counter, delivery, collection rounds),
-   so this file gives them their own layout and the brand colours of the app icon:
-   brand blue #1E40AF (the "S" and the icon's lower edge) for the bar, actions and
-   the current place, and the icon's teal-to-blue gradient once, on the + button.
-   Everything here sits inside one phone media query; the desktop is untouched.
-   Money keeps its ledger meaning: red owed or late, green paid, amber due soon. */
+   so this file gives them their own layout in the Zankar Vision brand from the
+   ZV logo: magenta #C21250 for the bar, actions and the current place, and the
+   logo's magenta gradient once, on the + button. The colour tokens live in
+   theme.css so the desktop wears the same brand.
+   Everything here sits inside phone media queries; desktop layouts are untouched.
+   Money keeps its ledger meaning: red owed or late, green paid, amber due soon,
+   always with a word beside the colour so red and the magenta brand never carry meaning alone. */
 
 @media (max-width: 760px) {
   :root {
-    --ph-brand: #1e40af;
-    --ph-brand-ink: #1a3796;
-    --ph-brand-tint: #e8edfb;
-    --ph-teal: #15a3a7;
-    --ph-gradient: linear-gradient(160deg, #16b2a8 0%, #1a76ab 55%, #1e44ae 100%);
+    --ph-brand: var(--lg-brand);
+    --ph-brand-ink: var(--lg-brand-deep);
+    --ph-brand-tint: var(--lg-brand-tint);
+    --ph-gradient: var(--lg-brand-gradient);
     --ph-bar-h: 56px;
     --ph-nav-h: 64px;
-    /* Actions and the current place take the brand blue on phones. */
-    --lg-blue: var(--ph-brand);
-    --lg-blue-hover: var(--ph-brand-ink);
-    --lg-blue-tint: var(--ph-brand-tint);
-    --ui-brand: var(--ph-brand);
-    --ui-brand-ink: var(--ph-brand);
     --ui-info: var(--ph-brand);
     --ui-info-bg: var(--ph-brand-tint);
   }
   body { font-size: 15px; }
 
-  /* ---------- App bar: brand blue, the icon, the shop's name, Find ---------- */
+  /* ---------- App bar: brand magenta, the ZV logo, the shop's name, Find ---------- */
   .shop-app { padding-top: var(--ph-bar-h); }
   .mobile-header {
     height: var(--ph-bar-h) !important; gap: 10px !important; padding: 0 6px 0 4px !important;
@@ -132,25 +127,30 @@
   table.phone-customers td:nth-child(3):empty, table.phone-customers td:nth-child(4) { display: none !important; }
   table.phone-customers td:nth-child(5) { grid-area: menu !important; justify-self: end; }
 
-  /* Installment plans: who and what is left, then the product and progress. */
-  table.phone-plans tr { grid-template-columns: minmax(0, 1fr) fit-content(45%) minmax(44px, auto) !important; grid-template-areas: "cust left menu" "prod status menu" "city emi emi" "prog prog prog" "next next next"; align-items: start; }
+  /* Installment plans: who and how much is left, then the product and instalment, progress, next date. */
+  table.phone-plans tr { grid-template-columns: minmax(0, 1fr) auto 44px !important; grid-template-areas: "cust left menu" "prod emi menu" "prog prog prog" "next city city" "stat stat stat"; align-items: center; row-gap: 3px !important; }
   table.phone-plans td::before { display: none !important; }
-  table.phone-plans td { padding: 0 !important; white-space: normal !important; }
-  table.phone-plans td:nth-child(1) { grid-area: cust !important; font-size: 16px !important; font-weight: 650; }
-  table.phone-plans td:nth-child(3) { grid-area: prod !important; color: var(--lg-ink-2); font-size: 13px !important; }
-  table.phone-plans td:nth-child(7) { grid-area: prog !important; }
-  table.phone-plans td:nth-child(9) { grid-area: left !important; text-align: right; font-weight: 700; font-size: 15px !important; }
-  table.phone-plans td:nth-child(9)::before { content: 'Left ' !important; display: inline !important; font-weight: 400; font-size: 12px; color: var(--lg-ink-3); text-transform: none; }
-  table.phone-plans td:nth-child(10) { grid-area: next !important; font-size: 13px !important; color: var(--lg-ink-2); }
-  table.phone-plans td:nth-child(10)::before { content: 'Next ' !important; display: inline !important; color: var(--lg-ink-3); font-size: 13px; text-transform: none; }
+  table.phone-plans td { padding: 0 !important; white-space: nowrap !important; min-width: 0; }
+  table.phone-plans td:nth-child(1) { grid-area: cust !important; font-size: 15px !important; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+  table.phone-plans td:nth-child(1) .ui-link { color: var(--lg-ink) !important; }
+  table.phone-plans td:nth-child(3) { grid-area: prod !important; color: var(--lg-ink-2); font-size: 13px !important; overflow: hidden; text-overflow: ellipsis; }
+  table.phone-plans td:nth-child(9) { grid-area: left !important; text-align: right; font-weight: 700; font-size: 15px !important; color: var(--lg-ink) !important; }
+  table.phone-plans td:nth-child(9)::after { content: ' left'; font-weight: 400; font-size: 12px; color: var(--lg-ink-3); }
+  table.phone-plans tr[class*="bg-red-50"] td:nth-child(9) { color: var(--lg-red) !important; }
+  table.phone-plans td:nth-child(6) { grid-area: emi !important; text-align: right; font-size: 13px !important; color: var(--lg-ink-2); }
+  table.phone-plans td:nth-child(7) { grid-area: prog !important; padding-top: 4px !important; }
+  table.phone-plans td:nth-child(7) .h-2 { height: 6px; }
+  table.phone-plans td:nth-child(10) { grid-area: next !important; font-size: 13px !important; color: var(--lg-ink-2); white-space: normal !important; }
+  table.phone-plans td:nth-child(10)::before { content: 'Next ' !important; display: inline !important; color: var(--lg-ink-3); font-size: 13px; }
   table.phone-plans td:nth-child(10) [data-overdue-badge] { display: inline !important; margin-left: 6px; }
-  table.phone-plans td:nth-child(14) { grid-area: status !important; justify-self: end; display: flex !important; gap: 4px; }
-  table.phone-plans td:nth-child(14) [data-autopay-badge] { margin-top: 0 !important; }
-  table.phone-plans td:nth-child(15) { grid-area: menu !important; justify-self: end; }
-  table.phone-plans td:nth-child(15) button { min-width: 44px; min-height: 44px; }
-  table.phone-plans td:nth-child(6) { grid-area: emi !important; justify-self: end; font-size: 13px !important; font-weight: 600; }
   /* The village stays: it is where the collection round goes. */
-  table.phone-plans td:nth-child(2) { grid-area: city !important; font-size: 13px !important; color: var(--lg-ink-3); }
+  table.phone-plans td:nth-child(2) { grid-area: city !important; text-align: right; font-size: 13px !important; color: var(--lg-ink-3); overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+  /* "Ongoing" repeats what the progress bar shows; only other states and AutoPay get a chip. */
+  table.phone-plans td:nth-child(14) { grid-area: stat !important; display: flex !important; gap: 6px; }
+  table.phone-plans td:nth-child(14) [data-status="Ongoing"] { display: none; }
+  table.phone-plans td:nth-child(14):not(:has([data-autopay-badge])):has([data-status="Ongoing"]) { display: none !important; }
+  table.phone-plans td:nth-child(14) [data-autopay-badge] { margin-top: 0 !important; }
+  table.phone-plans td:nth-child(15) { grid-area: menu !important; justify-self: end; align-self: start; }
   table.phone-plans td:nth-child(4), table.phone-plans td:nth-child(5),
   table.phone-plans td:nth-child(8), table.phone-plans td:nth-child(11), table.phone-plans td:nth-child(12), table.phone-plans td:nth-child(13) { display: none !important; }
 
@@ -173,8 +173,8 @@
   .ui-mbar-tab { font-size: 12px; gap: 2px; }
   .ui-mbar-tab[aria-current=page] { color: var(--ph-brand); }
   .ui-mbar-tab[aria-current=page] svg { stroke-width: 2.4; }
-  /* The one brand flourish: the + carries the app icon's teal-to-blue. */
-  .ui-mbar-plus { background: var(--ph-gradient); border: 0; width: 54px; height: 54px; margin-top: -18px; box-shadow: 0 6px 16px rgba(30, 64, 175, .35), 0 0 0 4px var(--lg-leaf); }
+  /* The one brand flourish: the + carries the logo's magenta gradient. */
+  .ui-mbar-plus { background: var(--ph-gradient); border: 0; width: 54px; height: 54px; margin-top: -18px; box-shadow: 0 6px 16px rgba(194, 18, 80, .32), 0 0 0 4px var(--lg-leaf); }
   .ui-quick > button:first-child { background: var(--ph-brand); border-color: var(--ph-brand); }
   .ui-quick-icon { color: var(--ph-brand); }
 
@@ -224,4 +224,84 @@
   /* The Counter Bot bubble covered row menus, so it hides while idle (open it from +).
      While it listens, thinks or speaks it shows, so the microphone is never on unseen. */
   .bot-bubble.bot-idle { display: none !important; }
+}
+
+@media (max-width: 760px) {
+  /* ---------- Second phone pass ---------- */
+  /* Today, latest bills: the same compact row as Sell > Bills. */
+  table.phone-recent tr { grid-template-columns: minmax(0, 1fr) auto 44px !important; grid-template-areas: "cust total menu" "meta due menu"; align-items: center; row-gap: 2px !important; position: relative; }
+  table.phone-recent td { padding: 0 !important; min-width: 0; }
+  table.phone-recent td::before { display: none !important; }
+  table.phone-recent td:nth-child(1) { grid-area: meta !important; display: flex !important; gap: 6px; font-size: 13px !important; color: var(--lg-ink-3); }
+  table.phone-recent td:nth-child(1) .ui-link { color: var(--lg-ink-2) !important; font-weight: 600; }
+  table.phone-recent td:nth-child(1) .ui-link::after { content: ''; position: absolute; inset: 0; }
+  table.phone-recent td:nth-child(1) small { margin: 0; font-size: 13px; }
+  table.phone-recent td:nth-child(2) { grid-area: cust !important; font-size: 15px !important; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap !important; }
+  table.phone-recent td:nth-child(3) { grid-area: total !important; font-size: 15px !important; font-weight: 700; text-align: right; }
+  table.phone-recent td:nth-child(4) { grid-area: due !important; font-size: 13px !important; text-align: right; }
+  table.phone-recent td.is-due { color: var(--lg-amber); font-weight: 600; }
+  table.phone-recent td.is-due::after { content: ' due'; font-weight: 400; }
+  table.phone-recent td.is-paid { color: var(--lg-green); font-weight: 600; }
+  table.phone-recent td:nth-child(5) { grid-area: menu !important; justify-self: end; position: relative; z-index: 1; }
+
+  /* Long names stay on one line in list rows; the record shows them in full. */
+  table.phone-docs td:nth-child(2), table.phone-khata td:nth-child(1) .khata-customer, table.phone-payments td:nth-child(1), table.phone-customers td:nth-child(1) {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap !important; display: block;
+  }
+  table.phone-khata td:nth-child(1) { min-width: 0; overflow: hidden; }
+  table.phone-khata td:nth-child(1) small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.phone-docs td:nth-child(2) .ui-link, table.phone-payments td:nth-child(1) .ui-link, table.phone-customers td:nth-child(1) .ui-link { color: var(--lg-ink) !important; }
+
+  /* Every other list: a compact row instead of a card of labelled boxes.
+     The first column is the title line; the rest follow as short "label value" pairs; the menu sits top right. */
+  table.shop-table:not([class*="phone-"]) tr, table.ui-table:not([class*="phone-"]) tr {
+    display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 2px 14px !important; position: relative;
+  }
+  table.shop-table:not([class*="phone-"]) td, table.ui-table:not([class*="phone-"]) td { flex: 0 1 auto; font-size: 13px !important; color: var(--lg-ink-2); text-align: left !important; }
+  table.shop-table:not([class*="phone-"]) td::before, table.ui-table:not([class*="phone-"]) td::before { display: inline !important; margin: 0 4px 0 0; font-size: 12px; font-weight: 400; color: var(--lg-ink-3); }
+  table.shop-table:not([class*="phone-"]) td:first-child, table.ui-table:not([class*="phone-"]) td:first-child { flex: 1 0 100%; font-size: 15px !important; font-weight: 600; color: var(--lg-ink); }
+  table.shop-table:not([class*="phone-"]) td:first-child small, table.ui-table:not([class*="phone-"]) td:first-child small { font-weight: 400; color: var(--lg-ink-3); }
+  table.shop-table:not([class*="phone-"]) td:empty, table.ui-table:not([class*="phone-"]) td:empty { display: none !important; }
+  table.shop-table:not([class*="phone-"]) td small, table.ui-table:not([class*="phone-"]) td small { display: inline; margin: 0 0 0 4px; }
+  table.shop-table:not([class*="phone-"]) td:first-child small { display: block; margin: 2px 0 0; }
+  table.shop-table:not([class*="phone-"]) tr:has(.record-action-trigger) > td:first-child,
+  table.ui-table:not([class*="phone-"]) tr:has(.record-action-trigger) > td:first-child { padding-right: 48px !important; }
+  table.shop-table:not([class*="phone-"]) td:has(> .record-action-trigger),
+  table.ui-table:not([class*="phone-"]) td:has(> .record-action-trigger),
+  table.ui-table:not([class*="phone-"]) td:has(> div > .record-action-trigger) { position: absolute !important; top: 4px; right: 6px; width: auto !important; }
+  /* Rows that edit (inputs) or hold plain action buttons give those the full width. */
+  table.shop-table:not([class*="phone-"]) td:has(input, select, textarea),
+  table.shop-table:not([class*="phone-"]) td:last-child:has(button):not(:has(.record-action-trigger)) { flex: 1 0 100%; display: flex !important; flex-wrap: wrap; gap: 8px; }
+
+  /* The row menu is a quiet ⋯, not a boxed button. */
+  .record-action-trigger { border-color: transparent !important; background: transparent !important; color: var(--lg-ink-2) !important; }
+  .record-action-trigger[aria-expanded=true] { background: var(--lg-brand-tint) !important; color: var(--lg-brand) !important; }
+
+  /* Area tabs scroll sideways: a fade at whichever edge has more, and room at the start. */
+  .shop-tabs { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent) !important; mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent) !important; padding-left: 8px; scroll-padding-inline: 40px; }
+  .shop-tabs > button[aria-current=page] { font-weight: 700; }
+
+  /* List filters (Plans, Payments): search on its own line, status chips in one scrolling row, sorts side by side. */
+  .list-filters { gap: 8px !important; margin-bottom: 12px !important; }
+  .list-filters input { min-height: 44px; font-size: 16px; }
+  .list-chips { gap: 8px !important; }
+  .list-chips:not(:has(select)) { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+  .list-chips > button { flex: 0 0 auto; min-height: 40px; padding: 0 14px !important; border-radius: 999px !important; white-space: nowrap; }
+  .list-chips > select, .list-sorts > select { flex: 1 1 calc(50% - 4px); min-width: 0; min-height: 44px; font-size: 15px; }
+  .list-sorts { gap: 8px !important; flex-wrap: nowrap !important; }
+
+  /* Bottom bar: the current tab gets a tinted pill behind its icon, so it reads without colour alone. */
+  .ui-mbar-tab svg { padding: 3px 14px; border-radius: 999px; box-sizing: content-box; }
+  .ui-mbar-tab[aria-current=page] svg { background: var(--lg-brand-tint); }
+}
+
+@media (max-width: 760px) {
+  /* Summary figures on the older screens (Payments, Reports): two to a row, no icon tiles. */
+  .phone-stat-grid { grid-template-columns: 1fr 1fr !important; gap: 0 !important; background: var(--lg-leaf); border: 1px solid var(--lg-rule); border-radius: 12px; overflow: hidden; margin-bottom: 14px !important; }
+  .phone-stat-grid > div { box-shadow: none !important; border-radius: 0 !important; padding: 12px 14px !important; gap: 0 !important; border-top: 1px solid var(--lg-rule-soft); border-left: 1px solid var(--lg-rule-soft); min-width: 0; }
+  .phone-stat-grid > div:nth-child(-n+2) { border-top: 0; }
+  .phone-stat-grid > div:nth-child(odd) { border-left: 0; }
+  .phone-stat-grid > div > div:first-child:has(> svg) { display: none; }
+  .phone-stat-grid .text-xl, .phone-stat-grid .text-3xl { font-size: 18px !important; line-height: 1.3; margin-top: 2px !important; }
+  .phone-stat-grid h3, .phone-stat-grid .text-xs { font-size: 12px !important; }
 }
