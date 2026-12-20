@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, Square, Send, Settings as SettingsIcon, X, RotateCcw, ChevronLeft } from 'lucide-react';
 import { useAccess } from '../services/access';
 import { Brain, type BotEvent } from '../robot/brain';
+import { LiveBrain, LiveUnavailable, type LiveState } from '../robot/live';
 import {
   startRecording,
   speak,
@@ -12,7 +13,9 @@ import {
   type VoiceChoice,
 } from '../robot/audio';
 import { loadSettings, saveSettings, type BotSettings, type VoiceLanguage } from '../robot/settings';
-import { listModels } from '../robot/gemini';
+import { listModels, listLiveModels } from '../robot/gemini';
+import { useUIStore } from '../store/index';
+import { Preview } from './ShopUI';
 import './CounterBot.css';
 
 type Mood = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -28,8 +31,19 @@ const SIZE = 64,
   EDGE = 12;
 const VOICE_LANGUAGES: { id: VoiceLanguage; name: string; sample: string }[] = [
   { id: 'hi', name: 'Hindi', sample: 'नमस्ते, मैं ज़ंकार विज़न का काउंटर बॉट हूँ। रमेश भाई का ₹1250 बाकी है।' },
-  { id: 'gu', name: 'Gujarati', sample: 'નમસ્તે, હું શોપસ્યુટનો કાઉન્ટર બોટ છું. રમેશભાઈના ₹1250 બાકી છે.' },
+  { id: 'gu', name: 'Gujarati', sample: 'નમસ્તે, હું શોપસ્યુટ ડેમો સ્ટોરનો કાઉન્ટર બોટ છું. રમેશભાઈના ₹1250 બાકી છે.' },
   { id: 'en', name: 'English', sample: 'Hello, I am the ShopSuite counter bot. Ramesh Patel owes ₹1250.' },
+];
+// Gemini's prebuilt voices. Names come from Google; the style labels are Google's own short descriptions.
+const LIVE_VOICES: [string, string][] = [
+  ['Kore', 'firm'],
+  ['Aoede', 'breezy'],
+  ['Leda', 'youthful'],
+  ['Zephyr', 'bright'],
+  ['Puck', 'upbeat'],
+  ['Charon', 'informative'],
+  ['Fenrir', 'excitable'],
+  ['Orus', 'firm'],
 ];
 const clamp = (value: number, max: number) => Math.min(Math.max(EDGE, value), Math.max(EDGE, max));
 
@@ -46,6 +60,7 @@ function Face({ mood }: { mood: Mood }) {
 function BotSettingsView({ onDone }: { onDone: () => void }) {
   const [draft, setDraft] = useState<BotSettings>(loadSettings);
   const [models, setModels] = useState<string[]>([]),
+    [liveModels, setLiveModels] = useState<string[]>([]),
     [note, setNote] = useState(''),
     [checking, setChecking] = useState(false);
   const [voices, setVoices] = useState<Record<VoiceLanguage, VoiceChoice[]> | null>(null);
@@ -63,10 +78,17 @@ function BotSettingsView({ onDone }: { onDone: () => void }) {
     setChecking(true);
     setNote('');
     try {
-      const found = await listModels(draft.apiKey.trim());
+      const [found, live] = await Promise.all([
+        listModels(draft.apiKey.trim()),
+        listLiveModels(draft.apiKey.trim()).catch(() => [] as string[]),
+      ]);
       setModels(found);
+      setLiveModels(live);
       setNote(
-        found.length ? `Key works. ${found.length} models available.` : 'Key works, but no chat models were listed.',
+        `Key works. ${found.length} chat models` +
+          (live.length
+            ? ` and ${live.length} Live voice models (best: ${live[0]}).`
+            : '. No Live voice models for this key.'),
       );
     } catch (error: any) {
       setNote(error.message || 'Could not check the key.');
@@ -94,17 +116,68 @@ function BotSettingsView({ onDone }: { onDone: () => void }) {
         . It is saved only on this device.
       </p>
       <label>
-        <span>Model</span>
-        <input list="bot-models" value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} />
-        <datalist id="bot-models">
-          {models.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
+        <span>Voice mode</span>
+        <select
+          value={draft.engine}
+          onChange={(e) => setDraft({ ...draft, engine: e.target.value === 'classic' ? 'classic' : 'live' })}
+        >
+          <option value="live">Gemini Live: Gemini's own voice, real-time</option>
+          <option value="classic">Normal: one question at a time, phone's voice</option>
+        </select>
       </label>
-      <p className="bot-hint">
-        Use a “flash-lite” model. On the free plan it answers in about a second; the bigger models can take minutes.
-      </p>
+      {draft.engine === 'live' ? (
+        <>
+          <label>
+            <span>Live model</span>
+            <input
+              list="bot-live-models"
+              value={draft.liveModel}
+              placeholder="Automatic (best this key offers)"
+              onChange={(e) => setDraft({ ...draft, liveModel: e.target.value })}
+            />
+            <datalist id="bot-live-models">
+              {liveModels.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            <span>Gemini voice</span>
+            <select value={draft.liveVoice} onChange={(e) => setDraft({ ...draft, liveVoice: e.target.value })}>
+              <option value="">Default</option>
+              {LIVE_VOICES.map(([name, label]) => (
+                <option key={name} value={name}>
+                  {name} · {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="bot-hint">
+            Tap the bot once and talk normally; it answers out loud and keeps listening. Tap while it talks to cut it
+            off, tap while it listens to end. It hangs up by itself after 40 seconds of quiet. If Live cannot start, the
+            bot uses Normal mode for that question.
+          </p>
+        </>
+      ) : (
+        <>
+          <label>
+            <span>Model</span>
+            <input
+              list="bot-models"
+              value={draft.model}
+              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+            />
+            <datalist id="bot-models">
+              {models.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </label>
+          <p className="bot-hint">
+            Use a “flash-lite” model. On the free plan it answers in about a second; the bigger models can take minutes.
+          </p>
+        </>
+      )}
       <label>
         <span>Ask before money actions above ₹</span>
         <input
@@ -122,7 +195,7 @@ function BotSettingsView({ onDone }: { onDone: () => void }) {
           checked={draft.speakReplies}
           onChange={(e) => setDraft({ ...draft, speakReplies: e.target.checked })}
         />
-        <span>Speak replies aloud</span>
+        <span>{draft.engine === 'live' ? 'Speak replies aloud (Normal mode fallback)' : 'Speak replies aloud'}</span>
       </label>
       {draft.speakReplies && (
         <fieldset className="bot-voices">
@@ -204,6 +277,7 @@ function BotSettingsView({ onDone }: { onDone: () => void }) {
               ...draft,
               apiKey: draft.apiKey.trim(),
               model: draft.model.trim() || 'gemini-flash-lite-latest',
+              liveModel: draft.liveModel.trim(),
             });
             onDone();
           }}
@@ -216,6 +290,8 @@ function BotSettingsView({ onDone }: { onDone: () => void }) {
 }
 
 export default function CounterBot() {
+  const botPrint = useUIStore((s) => s.botPrint);
+  const setBotPrint = useUIStore((s) => s.setBotPrint);
   const { staff } = useAccess();
   const [mood, setMood] = useState<Mood>('idle');
   const [open, setOpen] = useState(false),
@@ -250,13 +326,46 @@ export default function CounterBot() {
     addLine(
       event.type === 'heard'
         ? { from: 'user', text: event.text }
-        : { from: 'action', text: event.text, status: event.status },
+        : event.type === 'reply'
+          ? { from: 'bot', text: event.text }
+          : { from: 'action', text: event.text, status: event.status },
     );
+  const [liveOn, setLiveOn] = useState(false),
+    [tokens, setTokens] = useState({ session: 0, turn: 0 });
+  const onLiveState = useRef<(state: LiveState, error?: string) => void>(() => {});
+  onLiveState.current = (state, error) => {
+    setLiveOn(state !== 'closed');
+    if (error) addLine({ from: 'error', text: error });
+    changeMood(
+      state === 'listening'
+        ? 'listening'
+        : state === 'speaking'
+          ? 'speaking'
+          : state === 'closed'
+            ? 'idle'
+            : 'thinking',
+    );
+  };
   const brain = useMemo(
     () =>
       new Brain({ name: staff?.name || 'Staff', role: staff?.role || 'cashier' }, (event) => onEvent.current(event)),
     [staff?.id, staff?.name, staff?.role],
   );
+  const live = useMemo(
+    () =>
+      new LiveBrain(
+        { name: staff?.name || 'Staff', role: staff?.role || 'cashier' },
+        (event) => onEvent.current(event),
+        (state, error) => onLiveState.current(state, error),
+      ),
+    [staff?.id, staff?.name, staff?.role],
+  );
+  useEffect(() => () => live.stop(), [live]);
+  useEffect(() => {
+    if (!liveOn) return;
+    const timer = setInterval(() => setTokens({ session: live.tokens, turn: live.lastTurnTokens }), 1000);
+    return () => clearInterval(timer);
+  }, [liveOn, live]);
 
   useEffect(() => {
     alive.current = true;
@@ -345,14 +454,38 @@ export default function CounterBot() {
     await ask({ audioBase64: recording.base64 });
   }
 
+  /** Live failed to start: say why once, then answer this time the normal way. */
+  function liveFailed(error: any, fallback: () => void) {
+    addLine({
+      from: 'error',
+      text: `${error?.message || 'Gemini Live could not start.'} Using Normal mode for this question.`,
+    });
+    if (error instanceof LiveUnavailable && /api key in the bot settings/i.test(error.message)) {
+      setOpen(true);
+      setShowSettings(true);
+      return;
+    }
+    fallback();
+  }
+
   function tapBot() {
+    if (live.active) {
+      if (moodRef.current === 'speaking') live.interrupt();
+      else live.stop();
+      return;
+    }
+    if (loadSettings().engine === 'live' && !recorder.current && moodRef.current !== 'thinking') {
+      stopSpeaking();
+      live.start().catch((error) => liveFailed(error, () => void listen()));
+      return;
+    }
     if (moodRef.current === 'listening') void finishListening();
     else if (moodRef.current !== 'thinking') void listen();
   }
 
   function sendTyped() {
     const text = typed.trim();
-    if (!text || moodRef.current === 'thinking' || moodRef.current === 'listening') return;
+    if (!text || (!live.active && (moodRef.current === 'thinking' || moodRef.current === 'listening'))) return;
     if (!loadSettings().apiKey) {
       setShowSettings(true);
       return;
@@ -360,11 +493,18 @@ export default function CounterBot() {
     stopSpeaking();
     setTyped('');
     addLine({ from: 'user', text });
-    void ask({ text });
+    if (loadSettings().engine === 'live')
+      live.sendText(text).catch((error) => liveFailed(error, () => void ask({ text })));
+    else void ask({ text });
   }
 
-  const status =
-    mood === 'listening'
+  const status = liveOn
+    ? mood === 'listening'
+      ? 'Live · listening… tap to end'
+      : mood === 'speaking'
+        ? 'Live · speaking… tap to interrupt'
+        : 'Live · thinking…'
+    : mood === 'listening'
       ? 'Listening… tap to send'
       : mood === 'thinking'
         ? 'Thinking…'
@@ -462,7 +602,17 @@ export default function CounterBot() {
             )}
             <div className="bot-title">
               <strong>{showSettings ? 'Bot settings' : 'Counter Bot'}</strong>
-              {!showSettings && <small>{status}</small>}
+              {!showSettings && (
+                <small>
+                  {status}
+                  {liveOn && tokens.session > 0 && (
+                    <span title="Tokens Gemini reported: this session, and the latest turn (the free limit is 65K per minute)">
+                      {' '}
+                      · {(tokens.session / 1000).toFixed(1)}K tokens (last {(tokens.turn / 1000).toFixed(1)}K)
+                    </span>
+                  )}
+                </small>
+              )}
             </div>
             {!showSettings && (
               <>
@@ -474,6 +624,7 @@ export default function CounterBot() {
                   onClick={() => {
                     stopSpeaking();
                     brain.reset();
+                    live.reset();
                     setLines([]);
                   }}
                 >
@@ -556,7 +707,7 @@ export default function CounterBot() {
                     type="button"
                     className="bot-mic"
                     aria-label="Send message"
-                    disabled={mood === 'thinking'}
+                    disabled={mood === 'thinking' && !liveOn}
                     onClick={sendTyped}
                   >
                     <Send size={20} />
@@ -565,17 +716,35 @@ export default function CounterBot() {
                   <button
                     type="button"
                     className={`bot-mic bot-${mood}`}
-                    aria-label={mood === 'listening' ? 'Stop and send' : 'Speak to the bot'}
-                    disabled={mood === 'thinking'}
+                    aria-label={
+                      liveOn
+                        ? mood === 'speaking'
+                          ? 'Interrupt the bot'
+                          : 'End the live conversation'
+                        : mood === 'listening'
+                          ? 'Stop and send'
+                          : 'Speak to the bot'
+                    }
+                    disabled={mood === 'thinking' && !liveOn}
                     onClick={tapBot}
                   >
-                    {mood === 'listening' ? <Square size={18} /> : <Mic size={22} />}
+                    {mood === 'listening' || liveOn ? <Square size={18} /> : <Mic size={22} />}
                   </button>
                 )}
               </footer>
             </>
           )}
         </section>
+      )}
+      {botPrint && (
+        <Preview
+          key={botPrint.id}
+          kind={botPrint.kind}
+          id={botPrint.id}
+          number={botPrint.number}
+          autoAction="print"
+          onClose={() => setBotPrint(null)}
+        />
       )}
     </>
   );

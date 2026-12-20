@@ -1,4 +1,5 @@
 import { creditBill } from '../creditPayments.js';
+import { receiveSerials } from '../serials.js';
 import { creditAccounts } from '../khataLedger.js';
 import { normalizeLines, totals } from './documents.js';
 import { Router } from 'express';
@@ -68,6 +69,8 @@ router.post('/purchases', async (req, res) => {
   let total = 0;
   for (const line of lines) {
     if (!line.product_id || !Number.isFinite(Number(line.quantity)) || num(line.quantity) <= 0 || !Number.isFinite(Number(line.cost_price)) || num(line.cost_price) < 0) return res.status(400).json({ error: 'Select a product and valid purchase quantity and cost' });
+    // Supplier trade discount on the line, in rupees (e.g. 8.25% of quantity x rate).
+    if (!Number.isFinite(Number(line.discount ?? 0)) || num(line.discount) < 0 || num(line.discount) > num(line.quantity) * num(line.cost_price) + 0.000001) return res.status(400).json({ error: 'A line discount cannot be negative or more than the line amount' });
     quantities.set(line.product_id, (quantities.get(line.product_id) || 0) + num(line.quantity));
     total += num(line.quantity) * num(line.cost_price);
   }
@@ -76,15 +79,26 @@ router.post('/purchases', async (req, res) => {
     const product: any = await getDocById('products', productId);
     if (!product || product.deleted_at) return res.status(400).json({ error: 'A purchase product no longer exists' });
     const latest = lines.filter((line: any) => line.product_id === productId).at(-1);
-    batch.update(collections.products().doc(productId), { stock: num(product.stock) + quantity, cost_price: num(latest.cost_price), updated_at: new Date() });
+    // Cost price is what one unit really cost after the supplier's discount.
+    const netCost = Math.round(((num(latest.quantity) * num(latest.cost_price) - num(latest.discount)) / num(latest.quantity)) * 100) / 100;
+    batch.update(collections.products().doc(productId), { stock: num(product.stock) + quantity, cost_price: netCost, updated_at: new Date() });
     const movementId = uuid(); batch.set(collections.stockMovements().doc(movementId), { id: movementId, product_id: productId, product_name: product.name, quantity, reason: 'Purchase', reference: String(reference || ''), date: req.body.date || date(), created_at: new Date() });
   }
   if(lines.some((line:any)=>!Number.isFinite(Number(line.gst_rate ?? 0)) || Number(line.gst_rate ?? 0)<0 || Number(line.gst_rate ?? 0)>100))return res.status(400).json({error:'Enter a GST rate between 0 and 100'});
-  const normalized = normalizeLines(await Promise.all(lines.map(async (line: any) => {const product:any=await getDocById('products',line.product_id);return {...line,description:product.name,rate:line.cost_price,discount:0,hsn_code:line.hsn_code || product.hsn_code || '',gst_rate:line.gst_rate ?? 0};})));
+  const normalized = normalizeLines(await Promise.all(lines.map(async (line: any) => {const product:any=await getDocById('products',line.product_id);return {...line,description:product.name,rate:line.cost_price,discount:num(line.discount),hsn_code:line.hsn_code || product.hsn_code || '',gst_rate:line.gst_rate ?? 0};})));
   const summary = totals(normalized);
-  if(payment>summary.total)return res.status(400).json({error:'Supplier payment cannot exceed purchase total'});
-  const purchase = { ...summary, supplier_gstin: String(req.body.supplier_gstin || ''), gst_type: req.body.gst_type || 'unspecified', id, supplier: String(supplier).trim(), reference: String(reference || ''), date: req.body.date || date(), lines: normalized.map(line=>({...line,cost_price:line.rate})), total: summary.total, created_at: new Date() };
+  // "Round off" printed on supplier bills (e.g. -0.68 to reach a whole rupee).
+  const roundOff = Number(req.body.round_off ?? 0);
+  if (!Number.isFinite(roundOff) || Math.abs(roundOff) > 10) return res.status(400).json({ error: 'Round off must be between -10 and 10 rupees' });
+  const purchaseTotal = Math.round((summary.total + roundOff) * 100) / 100;
+  if(payment>purchaseTotal)return res.status(400).json({error:'Supplier payment cannot exceed purchase total'});
+  const names = new Map<string, string>();
+  for (const line of normalized) if (line.product_id) names.set(line.product_id, line.description);
+  const documentType = ['bill', 'challan'].includes(req.body.document_type) ? req.body.document_type : 'bill';
+  const purchase = { ...summary, document_type: documentType, scanned: req.body.scanned === true, supplier_gstin: String(req.body.supplier_gstin || ''), gst_type: req.body.gst_type || 'unspecified', id, supplier: String(supplier).trim(), reference: String(reference || ''), date: req.body.date || date(), lines: normalized.map(line=>({...line,cost_price:line.rate})), round_off: Math.round(roundOff * 100) / 100, total: purchaseTotal, created_at: new Date() };
   if (payment > 0) { const receiptId = uuid(); batch.set(collections.supplierPayments().doc(receiptId), { id: receiptId, purchase_id: id, supplier: purchase.supplier, amount: Number(payment.toFixed(2)), mode: req.body.payment_mode || 'Cash', date: purchase.date, reference: purchase.reference, created_at: new Date() }); }
+  const serialIssue = await receiveSerials(batch, purchase, normalized.map((line: any) => ({ ...line, cost_price: Math.round(((line.quantity * line.rate - line.discount) / line.quantity) * 100) / 100 })), names);
+  if (serialIssue) return res.status(400).json({ error: serialIssue });
   batch.set(collections.purchases().doc(id), purchase); await batch.commit(); res.status(201).json(purchase);
 });
 router.get('/stock-movements', async (_req, res) => { res.json(await getAllDocs('stock_movements')); });
@@ -101,7 +115,7 @@ router.get('/repairs', async (_req, res) => { res.json(await getAllDocs('repairs
 const repairStatuses = ['Received', 'Diagnosing', 'Awaiting parts', 'Ready', 'Delivered', 'Cancelled'];
 router.post('/repairs', async (req, res) => {
   if (!String(req.body.customer_name || '').trim() || !String(req.body.device || '').trim() || !String(req.body.issue || '').trim()) return res.status(400).json({ error: 'Customer, device and reported problem are required' });
-  const repair = { id: uuid(), number: `JOB-${Date.now()}`, customer_name: String(req.body.customer_name), mobile: String(req.body.mobile || ''), device: String(req.body.device), serial_number: String(req.body.serial_number || ''), issue: String(req.body.issue), accessories: String(req.body.accessories || ''), warranty: Boolean(req.body.warranty), estimate: Math.max(0, num(req.body.estimate)), promised_date: String(req.body.promised_date || ''), notes: String(req.body.notes || ''), status: 'Received', date: date(), created_at: new Date() };
+  const repair = { id: uuid(), number: `JOB-${Date.now()}`, customer_id: String(req.body.customer_id || ''), customer_name: String(req.body.customer_name), mobile: String(req.body.mobile || ''), device: String(req.body.device), serial_number: String(req.body.serial_number || ''), issue: String(req.body.issue), accessories: String(req.body.accessories || ''), warranty: Boolean(req.body.warranty), estimate: Math.max(0, num(req.body.estimate)), promised_date: String(req.body.promised_date || ''), notes: String(req.body.notes || ''), status: 'Received', date: date(), created_at: new Date() };
   await addDoc('repairs', repair); res.status(201).json(repair);
 });
 router.put('/repairs/:id', async (req, res) => {

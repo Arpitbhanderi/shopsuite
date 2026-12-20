@@ -5,17 +5,36 @@ import { CustomerMessageActions } from './CustomerMessageActions';
 import { installmentMessage } from '../services/customerMessages';
 import React, { useEffect, useMemo, useState } from 'react';
 import { emiAPI, paymentAPI, customerAPI } from '../services/api';
-import { setPaymentStatus } from '../services/paymentActions';
+import { correctPayment, setPaymentStatus, type PaymentDetails } from '../services/paymentActions';
+import PaymentDialog, { type PaymentDialogState } from './PaymentDialog';
+import { receivedOn } from '../services/installmentHistory';
+import { COLLECTION_FILTERS, collectionOf, matchesCollection } from '../services/collection';
+
+// How a paid installment was received. Razorpay charges carry a pay_ reference.
+const MODE_FILTERS: Array<[string, string]> = [
+  ['', 'Any payment mode'],
+  ['Razorpay', 'Razorpay AutoPay'],
+  ['Mandate', 'Mandate (outside Razorpay)'],
+  ['Cash', 'Cash'],
+  ['UPI', 'UPI'],
+  ['Card', 'Card'],
+  ['Bank transfer', 'Bank transfer'],
+  ['Cheque', 'Cheque'],
+];
+const modeOf = (p: Payment) => (/^pay_/.test(p.reference_id || '') ? 'Razorpay' : p.mode || '');
 import MarkPaid from './MarkPaid';
+import CollectDialog, { CollectInfo, CollectMenuItems, type CollectState } from './InstallmentCollect';
 import { Preview, errorText } from './ShopUI';
 import type { EMI, Payment, Customer } from '../types/index';
 import { formatCurrency, formatDate, toDate } from '../utils/index';
 import { Search, RotateCcw, IndianRupee, AlertTriangle, CalendarClock } from 'lucide-react';
+import { EntityLink } from '../ui';
 
-type StatusFilter = 'All' | 'Done' | 'Remaining' | 'Overdue';
+type StatusFilter = 'All' | 'Done' | 'Remaining' | 'Overdue' | 'Received today';
 
 interface Row extends Payment {
   customer_name: string;
+  customer_id: string;
   mobile: string;
   product_name: string;
   overdue: boolean;
@@ -31,6 +50,10 @@ const Payments: React.FC = () => {
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<PaymentDialogState | null>(null);
+  const [collect, setCollect] = useState<CollectState | null>(null);
+  const [modeFilter, setModeFilter] = useState('');
+  const [planMethod, setPlanMethod] = useState('');
 
   const refresh = useRefreshKey(),
     firstLoad = useFirstLoad();
@@ -66,6 +89,7 @@ const Payments: React.FC = () => {
         return {
           ...p,
           customer_name: emi?.customer_name || customer?.name || 'Unknown',
+          customer_id: emi?.customer_id || '',
           mobile: customer?.mobile || '',
           product_name: emi?.product_name || '-',
           overdue: p.status === 'Remaining' && !!due && due < now,
@@ -78,18 +102,26 @@ const Payments: React.FC = () => {
       });
   }, [payments, emis, customers]);
 
+  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const filtered = useMemo(() => {
     return smartFilter(
       rows.filter(
         (r) =>
           (statusFilter !== 'Done' || r.status === 'Done') &&
           (statusFilter !== 'Remaining' || r.status === 'Remaining') &&
-          (statusFilter !== 'Overdue' || r.overdue),
+          (statusFilter !== 'Overdue' || r.overdue) &&
+          (statusFilter !== 'Received today' || (r.status === 'Done' && receivedOn(r) === todayKey)) &&
+          (!modeFilter || (r.status === 'Done' && modeOf(r) === modeFilter)) &&
+          (!planMethod ||
+            (() => {
+              const plan = emis.find((e) => e.id === r.emi_id);
+              return !!plan && matchesCollection(collectionOf(plan, payments), planMethod);
+            })()),
       ),
       searchTerm,
-      (r) => `${r.customer_name} ${r.product_name} ${r.mobile}`,
+      (r) => `${r.customer_name} ${r.product_name} ${r.mobile} ${r.received_by || ''} ${r.reference_id || ''}`,
     );
-  }, [rows, searchTerm, statusFilter]);
+  }, [rows, searchTerm, statusFilter, modeFilter, planMethod, emis, payments]);
 
   const summary = useMemo(() => {
     const collected = rows.filter((r) => r.status === 'Done').reduce((s, r) => s + r.amount, 0);
@@ -111,18 +143,20 @@ const Payments: React.FC = () => {
     };
   }, [rows]);
 
-  const toggle = async (row: Row, mode: string) => {
+  const toggle = async (row: Row, mode: string, details: PaymentDetails = {}, fromDialog = false) => {
     const newStatus = row.status === 'Done' ? 'Remaining' : 'Done';
     try {
       setBusyId(row.id);
       setError('');
-      const emiStatus = await setPaymentStatus(row, newStatus, mode, payments, emis);
+      const emiStatus = await setPaymentStatus(row, newStatus, mode, payments, emis, details);
       setPayments((prev) => prev.map((p) => (p.id === row.id ? { ...p, status: newStatus, mode } : p)));
       if (emiStatus) {
         setEmis((prev) => prev.map((e) => (e.id === row.emi_id ? { ...e, subscription_status: emiStatus } : e)));
       }
       if (newStatus === 'Done') setReceiptId(row.id);
+      void fetchData(); // Picks up who recorded it.
     } catch (error) {
+      if (fromDialog) throw error;
       setError(errorText(error));
       await fetchData();
     } finally {
@@ -156,6 +190,34 @@ const Payments: React.FC = () => {
         {receiptId && (
           <Preview kind="payments" id={receiptId} number="Payment receipt" onClose={() => setReceiptId(null)} />
         )}
+        {dialog && (
+          <PaymentDialog
+            state={dialog}
+            plan={emis.find((e) => e.id === dialog.payment.emi_id)}
+            onClose={() => setDialog(null)}
+            onSubmit={async (mode, details) => {
+              const row = rows.find((r) => r.id === dialog.payment.id)!;
+              if (dialog.kind === 'edit') {
+                await correctPayment(row, mode, details);
+                await fetchData();
+              } else await toggle(row, mode, details, true);
+            }}
+          />
+        )}
+        {collect &&
+          (() => {
+            const plan = emis.find((e) => e.id === collect.payment.emi_id);
+            return (
+              <CollectDialog
+                state={collect}
+                payment={payments.find((p) => p.id === collect.payment.id)}
+                plan={plan}
+                customer={customers.find((c) => c.id === plan?.customer_id)}
+                onClose={() => setCollect(null)}
+                onChanged={fetchData}
+              />
+            );
+          })()}
         {/* Summary cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <StatCard
@@ -198,8 +260,32 @@ const Payments: React.FC = () => {
               className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <div className="flex space-x-2">
-            {(['All', 'Remaining', 'Overdue', 'Done'] as StatusFilter[]).map((s) => (
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Filter by payment mode"
+              value={modeFilter}
+              onChange={(e) => setModeFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg border bg-white text-sm"
+            >
+              {MODE_FILTERS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by how the plan is paid"
+              value={planMethod}
+              onChange={(e) => setPlanMethod(e.target.value)}
+              className="px-3 py-2 rounded-lg border bg-white text-sm"
+            >
+              {COLLECTION_FILTERS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {key ? `Plan: ${label}` : 'Any plan payment method'}
+                </option>
+              ))}
+            </select>
+            {(['All', 'Remaining', 'Overdue', 'Done', 'Received today'] as StatusFilter[]).map((s) => (
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
@@ -221,26 +307,47 @@ const Payments: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No payments found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="ui-table w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>
-                    {['Customer', 'Mobile', 'Product', 'EMI #', 'Amount', 'Due Date', 'Status', 'Mode', 'Action'].map(
-                      (h) => (
-                        <th key={h} className="px-4 py-3 text-left font-medium text-gray-700 whitespace-nowrap">
-                          {h}
-                        </th>
-                      ),
-                    )}
+                    {[
+                      'Customer',
+                      'Mobile',
+                      'Product',
+                      'EMI #',
+                      'Amount',
+                      'Due Date',
+                      'Status',
+                      'Received',
+                      'Action',
+                    ].map((h) => (
+                      <th key={h} className="px-4 py-3 text-left font-medium text-gray-700 whitespace-nowrap">
+                        {h}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {filtered.map((row) => (
                     <tr key={row.id} className={`hover:bg-gray-50 ${row.overdue ? 'bg-red-50' : ''}`}>
-                      <td className="px-4 py-3 font-medium whitespace-nowrap">{row.customer_name}</td>
+                      <td className="px-4 py-3 font-medium whitespace-nowrap">
+                        <EntityLink kind="customer" id={row.customer_id}>
+                          {row.customer_name}
+                        </EntityLink>
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">{row.mobile}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">{row.product_name}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <EntityLink kind="plan" id={row.emi_id}>
+                          {row.product_name}
+                        </EntityLink>
+                      </td>
                       <td className="px-4 py-3">{row.payment_number}</td>
-                      <td className="px-4 py-3 font-semibold">{formatCurrency(row.amount)}</td>
+                      <td className="px-4 py-3 font-semibold">
+                        {formatCurrency(row.amount)}
+                        <div className="font-normal">
+                          <CollectInfo payment={row} />
+                        </div>
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {formatDate(row.payment_date)}
                         {row.overdue && <span className="ml-2 text-xs text-red-600 font-medium">OVERDUE</span>}
@@ -254,7 +361,23 @@ const Payments: React.FC = () => {
                           {row.status === 'Done' ? 'Paid' : 'Pending'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">{row.status === 'Done' ? row.mode || '-' : '-'}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {row.status === 'Done' ? (
+                          <>
+                            {formatDate(receivedOn(row))}
+                            <span className="block text-xs text-gray-500">
+                              {[
+                                modeOf(row) === 'Razorpay' ? 'Razorpay AutoPay' : row.mode,
+                                row.received_by && row.received_by !== 'Razorpay' && `by ${row.received_by}`,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || '-'}
+                            </span>
+                          </>
+                        ) : (
+                          '-'
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <ActionMenu label={`${row.customer_name} EMI ${row.payment_number}`}>
                           <div className="shop-actions mb-2">
@@ -278,14 +401,24 @@ const Payments: React.FC = () => {
                             />
                           </div>
                           {row.status === 'Remaining' ? (
-                            <MarkPaid busy={busyId === row.id} onPick={(mode) => toggle(row, mode)} />
+                            <MarkPaid
+                              busy={busyId === row.id}
+                              onPick={(mode) => toggle(row, mode)}
+                              onDetails={() => setDialog({ kind: 'pay', payment: row })}
+                            />
                           ) : (
                             <div className="flex items-center gap-2">
                               <button className="shop-secondary" onClick={() => setReceiptId(row.id)}>
                                 Receipt
                               </button>
                               <button
-                                onClick={() => toggle(row, '')}
+                                className="shop-secondary"
+                                onClick={() => setDialog({ kind: 'edit', payment: row })}
+                              >
+                                Correct details
+                              </button>
+                              <button
+                                onClick={() => setDialog({ kind: 'undo', payment: row })}
                                 disabled={busyId === row.id}
                                 className="bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-gray-300 disabled:opacity-50 flex items-center gap-1"
                               >
@@ -293,6 +426,7 @@ const Payments: React.FC = () => {
                               </button>
                             </div>
                           )}
+                          <CollectMenuItems payment={row} onOpen={setCollect} />
                         </ActionMenu>
                       </td>
                     </tr>

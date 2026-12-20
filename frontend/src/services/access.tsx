@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import api from './api';
+import { PinGate, markActive } from './pinLock';
 export type Role = 'owner' | 'manager' | 'cashier' | 'technician';
 export interface Staff {
   id: string;
@@ -30,12 +31,15 @@ export function canOpen(role: Role, page: string) {
     'sms',
     'pdf-links',
     'warranty',
+    'collections',
+    'visits',
   ].includes(page);
 }
 export function AccessProvider({ children }: { children: ReactNode }) {
   const [staff, setStaff] = useState<Staff | null>(null),
     [required, setRequired] = useState(false),
     [loading, setLoading] = useState(true),
+    [offline, setOffline] = useState(false),
     [error, setError] = useState('');
   const [email, setEmail] = useState('owner@example.com'),
     [password, setPassword] = useState(''),
@@ -45,9 +49,19 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     setRequired(config.data.required);
     try {
       setStaff((await api.get('/access/me')).data);
+      setOffline(false);
     } catch (e: any) {
-      if (e.response?.status === 401) setStaff(null);
-      else throw e;
+      if (e.response?.status === 401) {
+        setStaff(null);
+        setOffline(false);
+      }
+      // Any other failure means this device is still signed in but cannot
+      // reach Firebase yet (phone just woke up, slow network). Keep the saved
+      // login and retry instead of asking for the password again.
+      else {
+        setOffline(true);
+        throw e;
+      }
     }
   }
   useEffect(() => {
@@ -58,6 +72,22 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     window.addEventListener('shopsuite-signed-out', signedOut);
     return () => window.removeEventListener('shopsuite-signed-out', signedOut);
   }, []);
+  useEffect(() => {
+    if (!offline || staff) return;
+    const retry = () => {
+      refresh()
+        .then(() => setError(''))
+        .catch(() => {});
+    };
+    const timer = setInterval(retry, 5000);
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [offline, staff]);
   async function logout() {
     await api.post('/access/logout');
     setStaff(null);
@@ -66,6 +96,32 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     return (
       <div className="access-screen">
         <p>Connecting to ShopSuite…</p>
+      </div>
+    );
+  if (!staff && offline)
+    return (
+      <div className="access-screen">
+        <div className="access-card">
+          <img src="/brand-icon.png" alt="ShopSuite" />
+          <p className="shop-eyebrow">ShopSuite</p>
+          <h1>Reconnecting…</h1>
+          <p>You are still signed in. Waiting for the internet connection; this page opens by itself when it is back.</p>
+          <button
+            type="button"
+            className="shop-primary"
+            onClick={() => {
+              setError('');
+              refresh().catch(() => setError('Still cannot reach ShopSuite. Check Wi-Fi or mobile data.'));
+            }}
+          >
+            Try again now
+          </button>
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     );
   if (!staff)
@@ -80,6 +136,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
             try {
               const r = await api.post('/access/login', { email, password });
               setPassword('');
+              markActive();
               setStaff(r.data);
             } catch (e: any) {
               setError(e.response?.data?.error || 'ShopSuite cannot be reached. Try again when connected.');
@@ -133,5 +190,11 @@ export function AccessProvider({ children }: { children: ReactNode }) {
         </form>
       </div>
     );
-  return <Context.Provider value={{ staff, required, refresh, logout }}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={{ staff, required, refresh, logout }}>
+      <PinGate key={staff.id} uid={staff.id} name={staff.name} onUsePassword={logout}>
+        {children}
+      </PinGate>
+    </Context.Provider>
+  );
 }

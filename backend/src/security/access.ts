@@ -119,7 +119,7 @@ export function allowed(staff: { role: Role }, req: Request) {
   if (staff.role === 'technician') return route.startsWith('/shop/repairs') || req.method === 'GET' && (route.startsWith('/products') || route.startsWith('/customers') || route === '/shop/settings');
   // Cashiers can bill, take payments and maintain customers; they cannot change
   // stock, supplier balances, reports, business settings or account access.
-  return route.startsWith('/customers') || route.startsWith('/invoices') && !route.endsWith('/return') || route.startsWith('/estimates') || route.startsWith('/payments') || req.method === 'GET' && (route.startsWith('/products') || route.startsWith('/emis') || route === '/shop/settings' || route.startsWith('/shop/next-number') || route === '/shop/credit-accounts' || route === '/shop/overview');
+  return route.startsWith('/customers') || route.startsWith('/visits') || route.startsWith('/invoices') && !route.endsWith('/return') || route.startsWith('/estimates') || route.startsWith('/payments') || req.method === 'GET' && (route.startsWith('/products') || route.startsWith('/emis') || route === '/shop/settings' || route.startsWith('/shop/next-number') || route === '/shop/credit-accounts' || route === '/shop/overview');
 }
 export async function protect(req: Request, res: Response, next: NextFunction) {
   if (authRequired() && !['GET','HEAD','OPTIONS'].includes(req.method)) {

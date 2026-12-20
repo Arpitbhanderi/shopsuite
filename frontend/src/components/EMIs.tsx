@@ -8,7 +8,7 @@ import { installmentMessage } from '../services/customerMessages';
 import NumberInput from './NumberInput';
 import { Preview } from './ShopUI';
 import MarkPaid from './MarkPaid';
-import { setPaymentStatus } from '../services/paymentActions';
+import { correctPayment, setPaymentStatus } from '../services/paymentActions';
 import { installmentEndDate, newInstallmentDefaults } from '../services/installments';
 import { useAccess } from '../services/access';
 import CustomerSelector from './CustomerSelector';
@@ -16,10 +16,28 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useDataStore } from '../store/index';
 import { emiAPI, customerAPI, paymentAPI } from '../services/api';
 import type { EMI, Payment, SubscriptionStatus } from '../types/index';
-import { formatCurrency, formatDate, getStatusColor } from '../utils/index';
-import { Plus, Trash2, Search, X, Pencil, CheckCircle2, Circle } from 'lucide-react';
+import { formatCurrency, formatDate, getStatusColor, toDate } from '../utils/index';
+import { Plus, Trash2, Search, X, Pencil, CheckCircle2, Circle, AlertTriangle } from 'lucide-react';
+import PaymentDialog, { type PaymentDialogState } from './PaymentDialog';
+import InstallmentTimeline from './InstallmentTimeline';
+import RazorpayPanel from './RazorpayPanel';
+import CollectDialog, { CollectInfo, CollectMenuItems, type CollectState } from './InstallmentCollect';
+import { AUTOPAY_STATUS, LIVE_AUTOPAY } from '../services/razorpay';
+import { COLLECTION_FILTERS, collectionOf, matchesCollection, methodChoices } from '../services/collection';
+import { buildInstallmentEvents, daysLate, lastPaid, overdueOf, receivedOn } from '../services/installmentHistory';
+import type { PaymentDetails } from '../services/paymentActions';
+import { EntityLink } from '../ui';
 
-type StatusFilter = 'All' | SubscriptionStatus;
+type StatusFilter = 'All' | SubscriptionStatus | 'Overdue';
+type SortKey = 'newest' | 'next' | 'overdue' | 'last' | 'customer' | 'remaining';
+const SORTS: Array<[SortKey, string]> = [
+  ['newest', 'Newest plans first'],
+  ['next', 'Next payment due'],
+  ['overdue', 'Most overdue first'],
+  ['last', 'Recently paid'],
+  ['remaining', 'Largest balance'],
+  ['customer', 'Customer A–Z'],
+];
 
 const emptyForm: Partial<EMI> = {
   city: '',
@@ -32,9 +50,9 @@ const emptyForm: Partial<EMI> = {
   total_emis: 8,
   emi_date: 4,
   emi_start_date: newInstallmentDefaults().start,
-  subscription_id: '',
-  plan_id: '',
   subscription_status: 'Ongoing',
+  notes: '',
+  collection_method: '',
 };
 
 const EMIs: React.FC = () => {
@@ -52,6 +70,12 @@ const EMIs: React.FC = () => {
   const [formData, setFormData] = useState<Partial<EMI>>(emptyForm);
   const [detailEMI, setDetailEMI] = useState<EMI | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState<PaymentDialogState | null>(null);
+  const [collect, setCollect] = useState<CollectState | null>(null);
+  const [detailTab, setDetailTab] = useState<'schedule' | 'history'>('schedule');
+  const [sortBy, setSortBy] = useState<SortKey>('newest');
+  const [collectionFilter, setCollectionFilter] = useState('');
+  const [savingMethod, setSavingMethod] = useState(false);
 
   const refresh = useRefreshKey(),
     firstLoad = useFirstLoad();
@@ -92,6 +116,7 @@ const EMIs: React.FC = () => {
   const getProgress = (emi: EMI) => {
     const list = paymentsByEmi.get(emi.id) || [];
     const paid = list.filter((p) => p.status === 'Done');
+    const last = lastPaid(list);
     const totalPaid = paid.reduce((sum, p) => sum + (p.amount || 0), 0);
     const remaining = list.filter((p) => p.status === 'Remaining').reduce((sum, p) => sum + (p.amount || 0), 0);
     return {
@@ -100,15 +125,39 @@ const EMIs: React.FC = () => {
       totalPaid,
       remaining,
       next: list.find((p) => p.status === 'Remaining')?.payment_date,
+      last,
+      overdue: overdueOf(list),
       end:
         list[list.length - 1]?.payment_date ||
         installmentEndDate(emi.emi_start_date, Number(emi.total_emis), Number(emi.emi_date)),
     };
   };
 
+  const overdueCount = useMemo(
+    () => emis.filter((emi) => overdueOf(paymentsByEmi.get(emi.id) || []).count > 0).length,
+    [emis, paymentsByEmi],
+  );
+
+  const collectionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const emi of emis)
+      for (const [key] of COLLECTION_FILTERS)
+        if (key && matchesCollection(collectionOf(emi, paymentsByEmi.get(emi.id)), key))
+          counts.set(key, (counts.get(key) || 0) + 1);
+    return counts;
+  }, [emis, paymentsByEmi]);
+
   const filtered = useMemo(() => {
-    return smartFilter(
-      emis.filter((emi) => statusFilter === 'All' || emi.subscription_status === statusFilter),
+    const matches = smartFilter(
+      emis.filter(
+        (emi) =>
+          (statusFilter === 'All'
+            ? true
+            : statusFilter === 'Overdue'
+              ? overdueOf(paymentsByEmi.get(emi.id) || []).count > 0
+              : emi.subscription_status === statusFilter) &&
+          matchesCollection(collectionOf(emi, paymentsByEmi.get(emi.id)), collectionFilter),
+      ),
       searchTerm,
       (emi) => {
         const customer = customers.find((c) => c.id === emi.customer_id);
@@ -120,12 +169,27 @@ const EMIs: React.FC = () => {
           customer?.mobile,
           customer?.address,
           emi.city,
+          emi.notes,
         ]
           .filter(Boolean)
           .join(' ');
       },
     );
-  }, [emis, customers, searchTerm, statusFilter]);
+    if (sortBy === 'newest') return matches;
+    const info = new Map(matches.map((emi) => [emi.id, getProgress(emi)]));
+    const time = (v: any) => toDate(v)?.getTime() ?? Infinity;
+    return matches.slice().sort((a, b) => {
+      const x = info.get(a.id)!,
+        y = info.get(b.id)!;
+      if (sortBy === 'next') return time(x.next) - time(y.next);
+      if (sortBy === 'overdue') return y.overdue.days - x.overdue.days || y.overdue.amount - x.overdue.amount;
+      if (sortBy === 'last') return (y.last ? receivedOn(y.last) : '').localeCompare(x.last ? receivedOn(x.last) : '');
+      if (sortBy === 'remaining') return y.remaining - x.remaining;
+      return String(a.customer_name).localeCompare(String(b.customer_name));
+    });
+  }, [emis, customers, searchTerm, statusFilter, sortBy, paymentsByEmi, collectionFilter]);
+
+  const events = useMemo(() => buildInstallmentEvents(emis, payments), [emis, payments]);
 
   const openCreate = () => {
     setSendAfterSave(true);
@@ -148,9 +212,9 @@ const EMIs: React.FC = () => {
       total_emis: emi.total_emis,
       emi_date: emi.emi_date,
       emi_start_date: emi.emi_start_date,
-      subscription_id: emi.subscription_id,
-      plan_id: emi.plan_id,
       subscription_status: emi.subscription_status,
+      notes: emi.notes || '',
+      collection_method: emi.collection_method || '',
     });
     setEditingId(emi.id);
     setShowForm(true);
@@ -217,20 +281,42 @@ const EMIs: React.FC = () => {
     }
   };
 
-  const togglePayment = async (payment: Payment, mode = '') => {
+  // Quick actions show an alert on failure; the payment dialog shows its own error instead.
+  const togglePayment = async (payment: Payment, mode = '', details: PaymentDetails = {}, fromDialog = false) => {
     const newStatus = payment.status === 'Done' ? 'Remaining' : 'Done';
+    const autopay = emis.find((e) => e.id === payment.emi_id)?.razorpay;
+    if (
+      newStatus === 'Done' &&
+      mode !== 'Mandate' &&
+      autopay?.subscription_id &&
+      LIVE_AUTOPAY.includes(autopay.status || '') &&
+      !confirm(
+        'This plan is on Razorpay AutoPay. Razorpay will still charge the customer for its next installment unless you pause or cancel AutoPay. Record this payment anyway?',
+      )
+    )
+      return;
     setBusyPayment(payment.id);
     try {
-      const emiStatus = await setPaymentStatus(payment, newStatus, mode, payments, emis);
+      const emiStatus = await setPaymentStatus(payment, newStatus, mode, payments, emis, details);
       setPayments((prev) => prev.map((p) => (p.id === payment.id ? { ...p, status: newStatus, mode } : p)));
       if (emiStatus) setEMIs(emis.map((e) => (e.id === payment.emi_id ? { ...e, subscription_status: emiStatus } : e)));
       if (newStatus === 'Done') setReceiptId(payment.id);
+      void fetchData(); // Picks up who recorded it and the new history entry.
     } catch (error) {
+      if (fromDialog) throw error;
       alert((error as any).response?.data?.error || 'Could not update payment');
       await fetchData();
     } finally {
       setBusyPayment('');
     }
+  };
+
+  const submitDialog = async (mode: string, details: PaymentDetails) => {
+    if (!dialog) return;
+    if (dialog.kind === 'edit') {
+      await correctPayment(dialog.payment, mode, details);
+      await fetchData();
+    } else await togglePayment(dialog.payment, mode, details, true);
   };
 
   const inputCls = 'px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-full';
@@ -241,6 +327,28 @@ const EMIs: React.FC = () => {
       {receiptId && (
         <Preview kind="payments" id={receiptId} number="Payment receipt" onClose={() => setReceiptId(null)} />
       )}
+      {dialog && (
+        <PaymentDialog
+          state={dialog}
+          plan={emis.find((e) => e.id === dialog.payment.emi_id)}
+          onClose={() => setDialog(null)}
+          onSubmit={submitDialog}
+        />
+      )}
+      {collect &&
+        (() => {
+          const plan = emis.find((e) => e.id === collect.payment.emi_id);
+          return (
+            <CollectDialog
+              state={collect}
+              payment={payments.find((p) => p.id === collect.payment.id)}
+              plan={plan}
+              customer={customers.find((c) => c.id === plan?.customer_id)}
+              onClose={() => setCollect(null)}
+              onChanged={fetchData}
+            />
+          );
+        })()}
       <div className="p-8">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-4xl font-bold text-gray-900">Installment plans</h1>
@@ -266,8 +374,8 @@ const EMIs: React.FC = () => {
               className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <div className="flex space-x-2">
-            {(['All', 'Ongoing', 'Completed', 'Defaulted'] as StatusFilter[]).map((s) => (
+          <div className="flex flex-wrap gap-2">
+            {(['All', 'Overdue', 'Ongoing', 'Completed', 'Defaulted'] as StatusFilter[]).map((s) => (
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
@@ -276,9 +384,38 @@ const EMIs: React.FC = () => {
                 }`}
               >
                 {s}
-                {s !== 'All' && ` (${emis.filter((e) => e.subscription_status === s).length})`}
+                {s === 'Overdue'
+                  ? ` (${overdueCount})`
+                  : s !== 'All' && ` (${emis.filter((e) => e.subscription_status === s).length})`}
               </button>
             ))}
+            <select
+              aria-label="Filter by payment method"
+              value={collectionFilter}
+              onChange={(e) => setCollectionFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg border bg-white text-sm"
+            >
+              {COLLECTION_FILTERS.filter(([key]) => !key || collectionCounts.get(key) || key === collectionFilter).map(
+                ([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                    {key ? ` (${collectionCounts.get(key) || 0})` : ''}
+                  </option>
+                ),
+              )}
+            </select>
+            <select
+              aria-label="Sort plans"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="px-3 py-2 rounded-lg border bg-white text-sm"
+            >
+              {SORTS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -441,22 +578,27 @@ const EMIs: React.FC = () => {
                 </>
               )}
               <div>
-                <label className={labelCls}>Subscription ID</label>
-                <input
-                  type="text"
-                  placeholder="sub_..."
-                  value={formData.subscription_id || ''}
-                  onChange={(e) => setFormData({ ...formData, subscription_id: e.target.value })}
+                <label className={labelCls}>How the customer pays</label>
+                <select
+                  aria-label="How the customer pays"
+                  value={formData.collection_method || ''}
+                  onChange={(e) => setFormData({ ...formData, collection_method: e.target.value })}
                   className={inputCls}
-                />
+                >
+                  <option value="">Not set</option>
+                  {methodChoices(formData.collection_method).map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
               </div>
-              <div>
-                <label className={labelCls}>Plan ID</label>
-                <input
-                  type="text"
-                  placeholder="plan_..."
-                  value={formData.plan_id || ''}
-                  onChange={(e) => setFormData({ ...formData, plan_id: e.target.value })}
+              <div className="md:col-span-3">
+                <label className={labelCls}>Notes (guarantor, cheque details, anything to remember)</label>
+                <textarea
+                  aria-label="Plan notes"
+                  maxLength={500}
+                  rows={2}
+                  value={formData.notes || ''}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   className={inputCls}
                 />
               </div>
@@ -493,7 +635,7 @@ const EMIs: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No installment plans found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="ui-table w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>
                     {[
@@ -507,8 +649,9 @@ const EMIs: React.FC = () => {
                       'Paid',
                       'Remaining',
                       'Next payment',
-                      'Start',
-                      'End',
+                      'Last payment',
+                      'Period',
+                      'Pays by',
                       'Status',
                       '',
                     ].map((h) => (
@@ -522,8 +665,19 @@ const EMIs: React.FC = () => {
                   {filtered.map((emi) => {
                     const prog = getProgress(emi);
                     return (
-                      <tr key={emi.id} className="hover:bg-blue-50 cursor-pointer" onClick={() => setDetailEMI(emi)}>
-                        <td className="px-4 py-3 font-medium whitespace-nowrap">{emi.customer_name}</td>
+                      <tr
+                        key={emi.id}
+                        className={`hover:bg-blue-50 cursor-pointer ${prog.overdue.count ? 'bg-red-50/40' : ''}`}
+                        onClick={() => {
+                          setDetailTab('schedule');
+                          setDetailEMI(emi);
+                        }}
+                      >
+                        <td className="px-4 py-3 font-medium whitespace-nowrap">
+                          <EntityLink kind="customer" id={emi.customer_id}>
+                            {emi.customer_name}
+                          </EntityLink>
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap">{emi.city || '-'}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{emi.product_name}</td>
                         <td className="px-4 py-3">
@@ -550,15 +704,64 @@ const EMIs: React.FC = () => {
                         <td className="px-4 py-3 text-red-600 font-medium">{formatCurrency(prog.remaining)}</td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           {prog.next ? formatDate(prog.next) : 'Fully paid'}
+                          {prog.overdue.count > 0 && (
+                            <span
+                              data-overdue-badge
+                              className="block text-xs font-medium text-red-600"
+                              title={`${formatCurrency(prog.overdue.amount)} overdue`}
+                            >
+                              {prog.overdue.count} overdue · {prog.overdue.days}d late
+                            </span>
+                          )}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">{formatDate(emi.emi_start_date)}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">{prog.end ? formatDate(prog.end) : '-'}</td>
+                        <td className="px-4 py-3 whitespace-nowrap" data-last-payment>
+                          {prog.last ? (
+                            <>
+                              {formatDate(receivedOn(prog.last))}
+                              <span className="block text-xs text-gray-500">
+                                EMI {prog.last.payment_number}
+                                {prog.last.mode ? ` · ${prog.last.mode}` : ''}
+                                {prog.last.received_by ? ` · ${prog.last.received_by}` : ''}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-gray-400">None yet</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-xs">
+                          {formatDate(emi.emi_start_date)}
+                          <span className="block text-gray-500">to {prog.end ? formatDate(prog.end) : '-'}</span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap" data-collection>
+                          {(() => {
+                            const c = collectionOf(emi, paymentsByEmi.get(emi.id));
+                            return (
+                              <span
+                                title={c.source === 'payments' ? 'Guessed from paid installments' : undefined}
+                                className={`rounded-full px-2 py-0.5 text-xs font-medium ${c.tone} ${c.source === 'payments' ? 'opacity-75 italic' : ''}`}
+                              >
+                                {c.label}
+                              </span>
+                            );
+                          })()}
+                        </td>
                         <td className="px-4 py-3">
                           <span
                             className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(emi.subscription_status)}`}
                           >
                             {emi.subscription_status}
                           </span>
+                          {emi.razorpay?.subscription_id && (
+                            <span
+                              data-autopay-badge
+                              title={`Razorpay AutoPay: ${AUTOPAY_STATUS[emi.razorpay.status || '']?.label || emi.razorpay.status}`}
+                              className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                emi.razorpay.attention ? 'bg-red-100 text-red-800' : 'bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              AutoPay{emi.razorpay.attention ? ' ⚠' : ''}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex gap-2">
@@ -598,6 +801,7 @@ const EMIs: React.FC = () => {
             const list = paymentsByEmi.get(emi.id) || [];
             const prog = getProgress(emi);
             const customer = customers.find((c) => c.id === emi.customer_id);
+            const planEvents = events.filter((e) => e.plan?.id === emi.id);
             return (
               <div
                 className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
@@ -644,23 +848,95 @@ const EMIs: React.FC = () => {
                       ['EMI Day', emi.emi_date ? `${emi.emi_date} of every month` : '-'],
                       ['Start Date', formatDate(emi.emi_start_date)],
                       ['End Date', getProgress(emi).end ? formatDate(getProgress(emi).end!) : '-'],
-                      ['Created', formatDate(emi.created_at)],
-                      ['Subscription ID', emi.subscription_id || '-'],
-                      ['Plan ID', emi.plan_id || '-'],
+                      ['Created', `${formatDate(emi.created_at)}${emi.created_by ? ` by ${emi.created_by}` : ''}`],
+                      [
+                        'Last payment',
+                        prog.last
+                          ? `${formatDate(receivedOn(prog.last))} · EMI ${prog.last.payment_number}${prog.last.received_by ? ` · ${prog.last.received_by}` : ''}`
+                          : 'None yet',
+                      ],
                       ['City / village', emi.city || '-'],
                       ['Address', customer?.address || '-'],
                     ].map(([label, value]) => (
                       <div key={label as string}>
                         <p className="text-xs text-gray-500">{label}</p>
-                        <p className="font-medium break-all">{value}</p>
+                        <p className="font-medium break-words">{value}</p>
                       </div>
                     ))}
+                    <div className="col-span-2">
+                      <p className="text-xs text-gray-500">How the customer pays</p>
+                      {emi.razorpay?.subscription_id ? (
+                        <p className="font-medium">{collectionOf(emi, list).label}</p>
+                      ) : (
+                        <select
+                          aria-label="How the customer pays"
+                          disabled={!canManage || savingMethod}
+                          value={emi.collection_method || ''}
+                          onChange={async (e) => {
+                            setSavingMethod(true);
+                            try {
+                              await emiAPI.update(emi.id, { collection_method: e.target.value } as Partial<EMI>);
+                              await fetchData();
+                            } catch (error) {
+                              alert((error as any).response?.data?.error || 'Could not save');
+                            } finally {
+                              setSavingMethod(false);
+                            }
+                          }}
+                          className="mt-0.5 rounded border px-2 py-1 text-sm"
+                        >
+                          <option value="">
+                            Not set
+                            {collectionOf(emi, list).source === 'payments'
+                              ? ` (looks like ${collectionOf(emi, list).label})`
+                              : ''}
+                          </option>
+                          {methodChoices(emi.collection_method).map((m) => (
+                            <option key={m}>{m}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <PlanNotes plan={emi} editable={canManage} onSaved={fetchData} />
                   </div>
+                  {prog.overdue.count > 0 && (
+                    <p
+                      role="status"
+                      className="mx-6 mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                    >
+                      <AlertTriangle size={16} /> {prog.overdue.count} installment{prog.overdue.count > 1 ? 's' : ''}{' '}
+                      overdue · {formatCurrency(prog.overdue.amount)} · oldest {prog.overdue.days} days late
+                    </p>
+                  )}
+                  <RazorpayPanel plan={emi} customer={customer} onChanged={fetchData} />
 
                   <div className="p-6">
                     <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                       <div className="flex items-center gap-3">
-                        <h3 className="text-lg font-bold">Installments</h3>
+                        <div
+                          role="tablist"
+                          aria-label="Plan sections"
+                          className="flex rounded-lg border overflow-hidden"
+                        >
+                          {(
+                            [
+                              ['schedule', `Installments (${prog.paidCount}/${prog.total})`],
+                              ['history', `History (${planEvents.length})`],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <button
+                              key={key}
+                              role="tab"
+                              aria-selected={detailTab === key}
+                              onClick={() => setDetailTab(key)}
+                              className={`px-3 py-1.5 text-sm font-semibold ${
+                                detailTab === key ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
                         <ActionMenu label="installment plan">
                           <CustomerMessageActions
                             message={installmentMessage(emi, payments, undefined, customer)}
@@ -690,69 +966,106 @@ const EMIs: React.FC = () => {
                         <span className="text-red-600 font-semibold">{formatCurrency(prog.remaining)} remaining</span>
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {list.map((p) => (
-                        <div
-                          key={p.id}
-                          data-installment-card={p.payment_number}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg border text-left transition ${
-                            p.status === 'Done'
-                              ? 'bg-green-50 border-green-300 hover:bg-green-100'
-                              : 'bg-white border-gray-200 hover:bg-red-50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {p.status === 'Done' ? (
-                              <CheckCircle2 size={20} className="text-green-600" />
-                            ) : (
-                              <Circle size={20} className="text-gray-300" />
-                            )}
-                            <div>
-                              <p className="font-medium text-sm">EMI {p.payment_number}</p>
-                              <p className="text-xs text-gray-500">Due {formatDate(p.payment_date)}</p>
+                    {detailTab === 'history' ? (
+                      <InstallmentTimeline events={planEvents} empty="No history for this plan yet." />
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {list.map((p) => (
+                          <div
+                            key={p.id}
+                            data-installment-card={p.payment_number}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg border text-left transition ${
+                              p.status === 'Done'
+                                ? 'bg-green-50 border-green-300 hover:bg-green-100'
+                                : 'bg-white border-gray-200 hover:bg-red-50'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              {p.status === 'Done' ? (
+                                <CheckCircle2 size={20} className="text-green-600" />
+                              ) : (
+                                <Circle size={20} className="text-gray-300" />
+                              )}
+                              <div>
+                                <p className="font-medium text-sm">EMI {p.payment_number}</p>
+                                <p className="text-xs text-gray-500">Due {formatDate(p.payment_date)}</p>
+                                {p.status === 'Done' ? (
+                                  <p className="text-xs text-green-700" data-paid-info>
+                                    Paid {formatDate(receivedOn(p))}
+                                    {p.mode ? ` · ${p.mode}` : ''}
+                                    {p.received_by ? ` · by ${p.received_by}` : ''}
+                                  </p>
+                                ) : (
+                                  daysLate(p) > 0 && (
+                                    <p className="text-xs font-medium text-red-600">{daysLate(p)} days late</p>
+                                  )
+                                )}
+                                {p.status === 'Done' && (p.reference_id || p.notes) && (
+                                  <p
+                                    className="text-xs text-gray-500 truncate"
+                                    title={[p.reference_id, p.notes].filter(Boolean).join(' · ')}
+                                  >
+                                    {[p.reference_id && `Ref ${p.reference_id}`, p.notes].filter(Boolean).join(' · ')}
+                                  </p>
+                                )}
+                                <CollectInfo payment={p} />
+                              </div>
                             </div>
+                            <div className="text-right ml-auto shrink-0">
+                              <p className="font-semibold text-sm">{formatCurrency(p.amount)}</p>
+                              <p
+                                className={`text-xs font-medium ${p.status === 'Done' ? 'text-green-600' : 'text-red-500'}`}
+                              >
+                                {p.status}
+                              </p>
+                            </div>
+                            <ActionMenu label={`EMI ${p.payment_number}`}>
+                              <CustomerMessageActions
+                                message={installmentMessage(emi, payments, p, customer)}
+                                label={p.status === 'Done' ? 'SMS receipt' : 'SMS reminder'}
+                                document={
+                                  p.status === 'Done'
+                                    ? { kind: 'payments', id: p.id, number: `EMI-${p.payment_number}-receipt` }
+                                    : undefined
+                                }
+                              />
+                              {p.status === 'Done' ? (
+                                <>
+                                  <button className="shop-secondary" onClick={() => setReceiptId(p.id)}>
+                                    View / Print receipt
+                                  </button>
+                                  <button
+                                    className="shop-secondary"
+                                    disabled={busyPayment === p.id}
+                                    onClick={() => setDialog({ kind: 'edit', payment: p })}
+                                  >
+                                    <Pencil size={16} /> Correct date / mode / reference
+                                  </button>
+                                  <button
+                                    className="shop-secondary"
+                                    disabled={busyPayment === p.id}
+                                    onClick={() => setDialog({ kind: 'undo', payment: p })}
+                                  >
+                                    Undo payment…
+                                  </button>
+                                </>
+                              ) : (
+                                <MarkPaid
+                                  busy={busyPayment === p.id}
+                                  onPick={(mode) => togglePayment(p, mode)}
+                                  onDetails={() => setDialog({ kind: 'pay', payment: p })}
+                                />
+                              )}
+                              <CollectMenuItems payment={p} onOpen={setCollect} />
+                            </ActionMenu>
                           </div>
-                          <div className="text-right ml-auto shrink-0">
-                            <p className="font-semibold text-sm">{formatCurrency(p.amount)}</p>
-                            <p
-                              className={`text-xs font-medium ${p.status === 'Done' ? 'text-green-600' : 'text-red-500'}`}
-                            >
-                              {p.status}
-                            </p>
-                          </div>
-                          <ActionMenu label={`EMI ${p.payment_number}`}>
-                            <CustomerMessageActions
-                              message={installmentMessage(emi, payments, p, customer)}
-                              label={p.status === 'Done' ? 'SMS receipt' : 'SMS reminder'}
-                              document={
-                                p.status === 'Done'
-                                  ? { kind: 'payments', id: p.id, number: `EMI-${p.payment_number}-receipt` }
-                                  : undefined
-                              }
-                            />
-                            {p.status === 'Done' ? (
-                              <>
-                                <button className="shop-secondary" onClick={() => setReceiptId(p.id)}>
-                                  View / Print receipt
-                                </button>
-                                <button
-                                  className="shop-secondary"
-                                  disabled={busyPayment === p.id}
-                                  onClick={() => togglePayment(p)}
-                                >
-                                  Undo
-                                </button>
-                              </>
-                            ) : (
-                              <MarkPaid busy={busyPayment === p.id} onPick={(mode) => togglePayment(p, mode)} />
-                            )}
-                          </ActionMenu>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                     <p className="text-xs text-gray-400 mt-3">
-                      Use an installment's three-dot menu for payments, reminders and receipts. Plan actions are beside
-                      the Installments heading.
+                      {detailTab === 'history'
+                        ? 'Every payment received, undone or corrected on this plan, and every change to it, with who did it.'
+                        : "Use an installment's three-dot menu for payments, reminders and receipts. Plan actions are beside the tabs."}
                     </p>
                   </div>
                 </div>
@@ -763,5 +1076,79 @@ const EMIs: React.FC = () => {
     </div>
   );
 };
+
+/** A plan's notes, shown and edited in place in the plan details. */
+function PlanNotes({ plan, editable, onSaved }: { plan: EMI; editable: boolean; onSaved: () => Promise<void> | void }) {
+  const [text, setText] = useState(plan.notes || '');
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  async function save() {
+    setSaving(true);
+    setError('');
+    try {
+      await emiAPI.update(plan.id, { notes: text } as Partial<EMI>);
+      await onSaved();
+      setEditing(false);
+    } catch (e) {
+      setError((e as any).response?.data?.error || 'Could not save the notes');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="col-span-2 md:col-span-4">
+      <p className="text-xs text-gray-500">Notes</p>
+      {editing ? (
+        <>
+          <textarea
+            aria-label="Plan notes"
+            maxLength={500}
+            rows={3}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Guarantor, cheque details, anything to remember"
+            className="mt-1 w-full rounded border px-2 py-1 text-sm"
+          />
+          {error && (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="mt-1 flex gap-2">
+            <button
+              className="shop-primary"
+              disabled={saving || text === (plan.notes || '')}
+              onClick={() => void save()}
+            >
+              {saving ? 'Saving…' : 'Save notes'}
+            </button>
+            <button className="shop-secondary" disabled={saving} onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-start gap-2">
+          <p className={`whitespace-pre-wrap ${plan.notes ? 'font-medium' : 'text-gray-400'}`}>
+            {plan.notes || 'No notes yet.'}
+          </p>
+          {editable && (
+            <button
+              className="shop-secondary shrink-0"
+              onClick={() => {
+                setText(plan.notes || '');
+                setEditing(true);
+              }}
+              aria-label="Edit plan notes"
+            >
+              <Pencil size={14} /> {plan.notes ? 'Edit' : 'Add notes'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default EMIs;

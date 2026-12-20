@@ -12,10 +12,6 @@ import { useUIStore } from './store/index';
 import Navigation from './components/Navigation';
 import { ShopOverview, StockPurchases, RepairJobs, SalesReports } from './components/ShopOperations';
 import Customers from './components/Customers';
-import EMIs from './components/EMIs';
-import Payments from './components/Payments';
-import Reports from './components/Reports';
-import InstallmentDashboardPage from './components/InstallmentDashboardPage';
 import Settings from './components/Settings';
 import ShopWorkbench from './components/ShopWorkbench';
 import CounterBot from './components/CounterBot';
@@ -23,9 +19,17 @@ import ActivityLog from './components/ActivityLog';
 import WarrantyLookup from './components/WarrantyLookup';
 import AutomationRunner from './components/AutomationRunner';
 import { RefreshContext } from './services/liveRefresh';
+import { useHashRoute } from './app/router';
+import RecordDrawer from './features/records/RecordDrawer';
+import VisitsPage from './features/visits/VisitsPage';
+import CollectionHub from './features/collections/CollectionHub';
+import { ErrorBoundary, Toaster } from './ui';
+import MobileBar, { useTableLabels } from './features/mobile/MobileBar';
 
 const App: React.FC = () => {
   const { currentPage } = useUIStore();
+  useHashRoute();
+  useTableLabels();
   const { staff } = useAccess();
   const lastRevision = useRef<number | null>(null);
   const pendingRefresh = useRef(false);
@@ -173,9 +177,9 @@ const App: React.FC = () => {
       case 'repairs':
         return <RepairJobs />;
       case 'emi-reports':
-        return <Reports />;
+        return <CollectionHub tab="reports" />;
       case 'emi-dashboard':
-        return <InstallmentDashboardPage />;
+        return <CollectionHub tab="dashboard" />;
       case 'sms':
         return <SmsMessages />;
       case 'pdf-links':
@@ -183,9 +187,15 @@ const App: React.FC = () => {
       case 'customers':
         return <Customers />;
       case 'emis':
-        return <EMIs />;
+        return <CollectionHub tab="plans" />;
       case 'payments':
-        return <Payments />;
+        return <CollectionHub tab="payments" />;
+      case 'collections':
+        return <CollectionHub />;
+      case 'visits':
+        return <VisitsPage />;
+      case 'emi-history':
+        return <CollectionHub tab="history" />;
       case 'reports':
         return <SalesReports />;
       case 'settings':
@@ -219,7 +229,16 @@ const App: React.FC = () => {
         )}
         {/* A data change reloads the page's records in place; the page itself (search,
             filters, scroll position) is kept. */}
-        <RefreshContext.Provider value={view}>{renderPage()}</RefreshContext.Provider>
+        <RefreshContext.Provider value={view}>
+          <ErrorBoundary key={currentPage} name={currentPage}>
+            {renderPage()}
+          </ErrorBoundary>
+          <ErrorBoundary name="record">
+            <RecordDrawer />
+          </ErrorBoundary>
+        </RefreshContext.Provider>
+        <Toaster />
+        <MobileBar onMore={() => setMenu(true)} />
       </div>
     </div>
   );

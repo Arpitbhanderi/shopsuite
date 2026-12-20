@@ -53,7 +53,7 @@ try {
   // UPI QR carries the balance due; invalid IDs and GSTINs are rejected.
   await request('/shop/settings', { name: 'ShopSuite', upi_id: 'not a upi id' }, 'PUT', 400);
   await request('/shop/settings', { name: 'ShopSuite', gstin: '24ABC' }, 'PUT', 400);
-  await request('/shop/settings', { name: 'ShopSuite', upi_id: 'shopsuite@upi', gstin: '24aaaaa0000a1z8' }, 'PUT', 200);
+  await request('/shop/settings', { name: 'ShopSuite', upi_id: 'shopsuite@okaxis', gstin: '24aaaaa0000a1z8' }, 'PUT', 200);
   assert.equal((await request('/shop/settings', undefined, 'GET', 200)).gstin, '24AAAAA0000A1Z8');
   const product = await request('/products', { name: 'Ceiling fan', price: 1180, stock: 4, gst_rate: 18, hsn_code: '8414', cost_price: 800 });
   const bill = await request('/invoices', { customer_id: first.id, sale_type: 'credit', lines: [{ product_id: product.id, description: 'Ceiling fan', quantity: 1, rate: 1180, gst_rate: 18 }] });
@@ -61,7 +61,7 @@ try {
   assert.ok(html.includes('alt="UPI payment QR code"') && html.includes('data:image/png;base64,'), 'UPI QR printed');
   assert.ok(html.includes('Scan to pay &#8377;1180.00'));
   const { upiLink } = await import('../backend/dist/routes/documents.js');
-  assert.equal(upiLink('shopsuite@upi', 'ShopSuite', 1180, bill.number), `upi://pay?pa=shopsuite@upi&pn=ShopSuite&am=1180.00&cu=INR&tn=Bill%20${bill.number}`);
+  assert.equal(upiLink('shopsuite@okaxis', 'ShopSuite', 1180, bill.number), `upi://pay?pa=shopsuite@okaxis&pn=ShopSuite%20Vision&am=1180.00&cu=INR&tn=Bill%20${bill.number}`);
   console.log('Invoices print a UPI QR for the exact balance due.');
 
   // Khata payments read only the customer's own records and still allocate correctly.
@@ -125,7 +125,7 @@ assert.equal(smartRank(catalogue, '6a swtich', (x) => x)[0], '6A Modular Switch'
 assert.ok(!smartRank(catalogue, '6a swtich', (x) => x).includes('16A Modular Switch'), '"6a" must not match "16A"');
 assert.ok(smartMatch('2pin', '2 Pin Top') && smartMatch('2 pin', '2 Pin Top') && smartMatch('pin 2', '2 Pin Top'));
 assert.ok(smartMatch('mod sw', 'Modular Switch') && smartMatch('swich', 'Modular Switch') && smartMatch('modlar', 'Modular Switch'));
-assert.ok(smartMatch('98111', '+91 98111 22334') && smartMatch('9811122334', '+91 98111 22334'));
+assert.ok(smartMatch('90000', '+91 90000 00000') && smartMatch('9000000000', '+91 90000 00000'));
 assert.ok(smartMatch('પંખો', 'પંખો 1200mm'));
 assert.ok(!smartMatch('16a', '6A Modular Switch') && !smartMatch('9879', 'phone 98781'));
 assert.deepEqual(smartFilter(catalogue, 'wire', (x) => x), ['Copper wire 1.5 sqmm'], 'typo matches only when nothing matches as typed');

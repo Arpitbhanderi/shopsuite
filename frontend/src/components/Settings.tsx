@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { shopAPI } from '../services/api';
 import { Field, Notice, errorText } from './ShopUI';
 import StaffDevices from './StaffDevices';
+import PinSettings from './PinSettings';
 import {
   AUTO_BACKUP_KEY,
   AUTO_LAST_KEY,
@@ -94,6 +95,7 @@ export default function Settings() {
           >
             Sign out
           </button>
+          {staff && <PinSettings uid={staff.id} />}
         </section>
       )}
       {owner && data && (

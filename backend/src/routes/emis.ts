@@ -2,6 +2,7 @@ import { installmentDueDate } from '../installments.js';
 import { Router, Request, Response } from 'express';
 import { collections, getDocById, getBatch, toJsDate } from '../db/localdb.js';
 import { v4 as uuidv4 } from 'uuid';
+import { actor, historyEntry, shortText, collectionMethod, autopayLive } from '../installmentHistory.js';
 
 const router = Router();
 
@@ -25,6 +26,9 @@ interface EMI {
   subscription_id?: string;
   plan_id?: string;
   subscription_status: 'Ongoing' | 'Completed' | 'Defaulted';
+  notes?: string;
+  created_by?: string;
+  history?: any[];
   created_at: Date;
   updated_at: Date;
 }
@@ -33,8 +37,18 @@ interface EMI {
 const EDITABLE_FIELDS = [
   'customer_id', 'customer_name', 'city', 'product_name', 'product_price', 'file_charge',
   'down_payment', 'amount', 'emi_amount', 'total_emis', 'emi_date',
-  'emi_start_date', 'subscription_id', 'plan_id', 'subscription_status',
+  'emi_start_date', 'subscription_status', 'notes', 'collection_method',
 ] as const;
+// subscription_id and plan_id are set only by the Razorpay AutoPay server, so a form cannot break the link.
+// Fields that may change on a plan made from an invoice; its amounts and schedule follow the invoice.
+const INVOICE_PLAN_FIELDS = ['subscription_status', 'notes', 'collection_method'];
+
+// Field names shown in a plan's history.
+const FIELD_LABELS: Record<string, string> = {
+  city: 'City', product_name: 'Product', product_price: 'Product price', file_charge: 'File charge', down_payment: 'Down payment',
+  amount: 'Financed amount', emi_amount: 'Installment amount', total_emis: 'Number of installments', emi_date: 'Payment day',
+  emi_start_date: 'Start date', subscription_id: 'Subscription ID', plan_id: 'Plan ID', subscription_status: 'Status', notes: 'Notes', collection_method: 'How customer pays',
+};
 
 function pickEditable(body: any) {
   const data: any = {};
@@ -42,6 +56,8 @@ function pickEditable(body: any) {
     if (body[field] !== undefined) data[field] = body[field];
   }
   if (data.city !== undefined) data.city = String(data.city || '').trim();
+  if (data.notes !== undefined) data.notes = shortText(data.notes, 500);
+  if (data.collection_method !== undefined) data.collection_method = collectionMethod(data.collection_method);
   if (data.product_price !== undefined || data.file_charge !== undefined) {
     data.total = Number(body.product_price || 0) + Number(body.file_charge || 0);
   }
@@ -130,6 +146,8 @@ router.post('/', async (req: Request, res: Response) => {
       subscription_status: 'Ongoing',
       total: Number(data.product_price || 0) + Number(data.file_charge || 0),
       ...data,
+      created_by: actor(req).by,
+      history: [historyEntry(req, 'created', { amount: Number(data.amount ?? 0), note: `${Number(data.total_emis)} installments of ${Number(data.emi_amount)}` })],
       created_at: new Date(),
       updated_at: new Date(),
     };
@@ -171,13 +189,20 @@ router.put('/:id', async (req: Request, res: Response) => {
     if (!existing) return res.status(404).json({ error: 'EMI not found' });
 
     const data = pickEditable(req.body);
-    if(existing.invoice_id&&Object.keys(data).some(key=>key!=='subscription_status'&&String(data[key])!==String((existing as any)[key])))return res.status(409).json({error:'This plan is linked to a sales invoice. Its customer, amount and schedule cannot be changed here'});
+    if(existing.invoice_id&&Object.keys(data).some(key=>!INVOICE_PLAN_FIELDS.includes(key)&&String(data[key])!==String((existing as any)[key])))return res.status(409).json({error:'This plan is linked to a sales invoice. Its customer, amount and schedule cannot be changed here'});
     if (data.product_price !== undefined || data.file_charge !== undefined) {
       data.total =
         Number(data.product_price ?? existing.product_price ?? 0) +
         Number(data.file_charge ?? existing.file_charge ?? 0);
     }
     data.city = (await customerLocation({ ...existing, ...data })).city;
+    const changes = Object.keys(FIELD_LABELS)
+      .filter((key) => data[key] !== undefined && String(data[key] ?? '') !== String((existing as any)[key] ?? ''))
+      .map((key) => ({ field: FIELD_LABELS[key], before: (existing as any)[key] ?? '', after: data[key] ?? '' }));
+    if (changes.length) {
+      const statusOnly = changes.length === 1 && changes[0].field === 'Status';
+      data.history = [...(existing.history || []), historyEntry(req, statusOnly ? 'status' : 'edited', { changes, note: shortText(req.body.change_reason) })].slice(-100);
+    }
     data.updated_at = new Date();
 
     const paymentsSnapshot = await collections.payments()
@@ -237,6 +262,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     const id = String(req.params.id);
     const plan=await getDocById<EMI>('emis',id);
     if(!plan)return res.status(404).json({error:'Installment plan not found'});
+    if(autopayLive(plan))return res.status(409).json({error:'This plan has Razorpay AutoPay. Cancel AutoPay first, or Razorpay will keep charging the customer.'});
     const paymentsSnap = await collections.payments().where('emi_id', '==', id).get();
     const batch = getBatch();
     if(plan.invoice_id){

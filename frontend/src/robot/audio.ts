@@ -35,9 +35,25 @@ export interface Recorder {
   cancel: () => void;
 }
 
-function encodeWav(samples: Float32Array, sourceRate: number): Uint8Array {
+/** Downsample to 16 kHz mono 16-bit PCM, averaging each source window as a cheap low-pass. */
+function toPcm16(samples: Float32Array, sourceRate: number): Int16Array {
   const ratio = sourceRate / TARGET_RATE;
   const length = Math.floor(samples.length / ratio);
+  const out = new Int16Array(length);
+  for (let i = 0; i < length; i++) {
+    const start = Math.floor(i * ratio),
+      end = Math.max(start + 1, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = start; j < end && j < samples.length; j++) sum += samples[j];
+    const value = Math.max(-1, Math.min(1, sum / (end - start)));
+    out[i] = value < 0 ? value * 0x8000 : value * 0x7fff;
+  }
+  return out;
+}
+
+function encodeWav(samples: Float32Array, sourceRate: number): Uint8Array {
+  const pcm = toPcm16(samples, sourceRate);
+  const length = pcm.length;
   const buffer = new ArrayBuffer(44 + length * 2),
     view = new DataView(buffer);
   const text = (offset: number, value: string) => {
@@ -56,16 +72,153 @@ function encodeWav(samples: Float32Array, sourceRate: number): Uint8Array {
   view.setUint16(34, 16, true);
   text(36, 'data');
   view.setUint32(40, length * 2, true);
-  for (let i = 0; i < length; i++) {
-    // Average each source window: a cheap low-pass before decimation.
-    const start = Math.floor(i * ratio),
-      end = Math.max(start + 1, Math.floor((i + 1) * ratio));
-    let sum = 0;
-    for (let j = start; j < end && j < samples.length; j++) sum += samples[j];
-    const value = Math.max(-1, Math.min(1, sum / (end - start)));
-    view.setInt16(44 + i * 2, value < 0 ? value * 0x8000 : value * 0x7fff, true);
-  }
+  for (let i = 0; i < length; i++) view.setInt16(44 + i * 2, pcm[i], true);
   return new Uint8Array(buffer);
+}
+
+const pcmBase64 = (pcm: Int16Array) => toBase64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+
+export interface MicStream {
+  stop: () => void;
+}
+
+/**
+ * Continuous microphone for Gemini Live: 16 kHz PCM chunks of ~85 ms.
+ * Only speech (plus a short lead-in and trailing quiet, so Gemini can tell the
+ * sentence ended) is sent, which keeps an open session from filling up with
+ * shop silence. While `paused()` is true (the bot is talking) nothing is sent,
+ * so the bot never hears its own voice from the speaker.
+ */
+export async function startMicStream(options: {
+  onChunk: (base64: string) => void;
+  onSpeech: () => void;
+  onLevel?: (level: number) => void;
+  paused: () => boolean;
+}): Promise<MicStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('This device does not allow microphone access here.');
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch {
+    throw new Error('Microphone permission was not granted. Allow microphone access for ShopSuite and try again.');
+  }
+  const context = new AudioContext();
+  if (context.state === 'suspended') await context.resume().catch(() => {});
+  const source = context.createMediaStreamSource(stream);
+  const processor = context.createScriptProcessor(4096, 1, 1);
+  const mute = context.createGain();
+  mute.gain.value = 0;
+  const LEAD_IN = 3, // chunks kept from just before speech starts (~250 ms)
+    TRAIL = 14; // chunks of quiet sent after speech (~1.2 s)
+  const lead: string[] = [];
+  let quietChunks = TRAIL + 1,
+    stopped = false;
+  processor.onaudioprocess = (event) => {
+    if (stopped) return;
+    const input = event.inputBuffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+    const level = Math.sqrt(sum / input.length);
+    options.onLevel?.(Math.min(1, level * 8));
+    if (options.paused()) {
+      lead.length = 0;
+      quietChunks = TRAIL + 1;
+      return;
+    }
+    const chunk = pcmBase64(toPcm16(input, context.sampleRate));
+    if (level > SPEECH_LEVEL) {
+      if (quietChunks > TRAIL) {
+        options.onSpeech();
+        lead.splice(0).forEach(options.onChunk);
+      }
+      quietChunks = 0;
+      options.onChunk(chunk);
+    } else if (quietChunks <= TRAIL) {
+      quietChunks++;
+      options.onChunk(chunk);
+    } else {
+      lead.push(chunk);
+      if (lead.length > LEAD_IN) lead.shift();
+    }
+  };
+  source.connect(processor);
+  processor.connect(mute);
+  mute.connect(context.destination);
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      processor.onaudioprocess = null;
+      try {
+        source.disconnect();
+        processor.disconnect();
+        mute.disconnect();
+      } catch {
+        /* already released */
+      }
+      stream.getTracks().forEach((track) => track.stop());
+      void context.close().catch(() => {});
+    },
+  };
+}
+
+/** Plays Gemini Live's 24 kHz 16-bit PCM voice, chunk after chunk, without gaps. */
+export class PcmPlayer {
+  private context: AudioContext;
+  private nextTime = 0;
+  private sources = new Set<AudioBufferSourceNode>();
+
+  /** Create inside a tap handler: browsers only allow sound that a user gesture started. */
+  constructor() {
+    this.context = new AudioContext();
+    void this.context.resume().catch(() => {});
+  }
+
+  /** True while voice is playing or queued. */
+  get playing(): boolean {
+    return this.sources.size > 0 || this.nextTime > this.context.currentTime + 0.05;
+  }
+
+  play(base64: string, rate = 24000) {
+    const binary = atob(base64);
+    const samples = Math.floor(binary.length / 2);
+    if (!samples) return;
+    const buffer = this.context.createBuffer(1, samples, rate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < samples; i++) {
+      let value = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8);
+      if (value >= 0x8000) value -= 0x10000;
+      channel[i] = value / 0x8000;
+    }
+    const node = this.context.createBufferSource();
+    node.buffer = buffer;
+    node.connect(this.context.destination);
+    const start = Math.max(this.context.currentTime + 0.02, this.nextTime);
+    node.start(start);
+    this.nextTime = start + buffer.duration;
+    this.sources.add(node);
+    node.onended = () => this.sources.delete(node);
+  }
+
+  /** Cut the voice off now (user interrupted). */
+  stop() {
+    for (const node of this.sources) {
+      try {
+        node.stop();
+      } catch {
+        /* already ended */
+      }
+    }
+    this.sources.clear();
+    this.nextTime = 0;
+  }
+
+  close() {
+    this.stop();
+    void this.context.close().catch(() => {});
+  }
 }
 
 function toBase64(bytes: Uint8Array): string {

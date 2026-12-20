@@ -13,7 +13,7 @@ import { onSave, getStoreSnapshot, isStoreEmpty, replaceStore, getDataDir } from
 import { createSnapshot, setSnapshotCloudState } from './backupHistory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const BACKUP_COLLECTIONS = ['customers', 'emis', 'payments', 'products', 'reminders', 'invoices', 'estimates', 'invoice_payments', 'purchases', 'stock_movements', 'repairs', 'shop_settings', 'sales_returns', 'expenses', 'cash_closings', 'supplier_payments','supplier_profiles','supplier_visits','supplier_tasks','supplier_returns','khata_entries'];
+export const BACKUP_COLLECTIONS = ['customers', 'emis', 'payments', 'products', 'reminders', 'invoices', 'estimates', 'invoice_payments', 'purchases', 'stock_movements', 'repairs', 'shop_settings', 'sales_returns', 'expenses', 'cash_closings', 'supplier_payments','supplier_profiles','supplier_visits','supplier_tasks','supplier_returns','khata_entries','serial_units', 'customer_visits'];
 const COLLECTIONS = BACKUP_COLLECTIONS;
 const cloudName = (name: string) => (process.env.FIREBASE_BACKUP_PREFIX || '') + name;
 const DEBOUNCE_MS = 5_000;

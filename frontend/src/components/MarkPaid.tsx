@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CalendarCheck, CheckCircle2, X } from 'lucide-react';
 import { useInActionMenu } from './ActionMenu';
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Mandate'] as const;
@@ -7,11 +7,13 @@ export const PAYMENT_MODES = ['Cash', 'UPI', 'Mandate'] as const;
 interface Props {
   busy?: boolean;
   onPick: (mode: string) => void;
+  /** Opens a form for another received date, a reference or a note. */
+  onDetails?: () => void;
 }
 
 // "Mark Paid" button that expands into Cash / UPI / Mandate choices,
 // so recording a payment is two clicks with the mode saved.
-const MarkPaid: React.FC<Props> = ({ busy, onPick }) => {
+const MarkPaid: React.FC<Props> = ({ busy, onPick, onDetails }) => {
   const [open, setOpen] = useState(false);
   const inMenu = useInActionMenu();
   if (inMenu)
@@ -23,6 +25,12 @@ const MarkPaid: React.FC<Props> = ({ busy, onPick }) => {
             Mark paid - {mode}
           </button>
         ))}
+        {onDetails && (
+          <button disabled={busy} onClick={onDetails}>
+            <CalendarCheck size={16} />
+            Mark paid - other date / details…
+          </button>
+        )}
       </>
     );
 
@@ -53,6 +61,19 @@ const MarkPaid: React.FC<Props> = ({ busy, onPick }) => {
           {m}
         </button>
       ))}
+      {onDetails && (
+        <button
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            onDetails();
+          }}
+          title="Other date, reference or note"
+          className="bg-white text-green-700 border border-green-600 px-2 py-1.5 rounded-lg text-xs font-medium hover:bg-green-50 disabled:opacity-50"
+        >
+          Details…
+        </button>
+      )}
       <button
         onClick={() => setOpen(false)}
         disabled={busy}

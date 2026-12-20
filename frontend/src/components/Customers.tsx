@@ -8,6 +8,7 @@ import { useDataStore } from '../store/index';
 import { customerAPI } from '../services/api';
 import { Customer } from '../types/index';
 import { Trash2, Edit2, Plus, Search } from 'lucide-react';
+import { EntityLink } from '../ui';
 
 const Customers: React.FC = () => {
   const { staff } = useAccess();
@@ -175,7 +176,7 @@ const Customers: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No customers found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="ui-table w-full">
                 <thead className="bg-gray-50 border-b">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-700">Name</th>
@@ -188,7 +189,11 @@ const Customers: React.FC = () => {
                 <tbody className="divide-y">
                   {filteredCustomers.map((customer) => (
                     <tr key={customer.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 font-medium">{customer.name}</td>
+                      <td className="px-6 py-4 font-medium">
+                        <EntityLink kind="customer" id={customer.id}>
+                          {customer.name}
+                        </EntityLink>
+                      </td>
                       <td className="px-6 py-4">{customer.mobile}</td>
                       <td className="px-6 py-4">
                         {[customer.address, customer.city, customer.pin_code].filter(Boolean).join(', ')}

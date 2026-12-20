@@ -12,16 +12,26 @@ import { documentTotals } from '../services/tax';
 import SearchSelect from './SearchSelect';
 import { saveDownload } from '../services/download';
 import InstallmentOverview from './InstallmentOverview';
+import BillScanner from './BillScanner';
 import { useEffect, useState } from 'react';
 import { documentAPI, shopAPI } from '../services/api';
 import { Empty, Field, Modal, Stat, errorText, money, today } from './ShopUI';
 import { Notice } from './ShopUI';
 import { useUIStore } from '../store/index';
+import { useAccess, canOpen } from '../services/access';
+import { Receipt, ScanLine } from 'lucide-react';
+import { useShopData } from '../data/shopData';
+import { findSerialSale, saleWarrantyEnd } from '../domain/serials';
+import { EntityLink } from '../ui';
 
 export function ShopOverview() {
   const [data, setData] = useState<any>(null),
     [error, setError] = useState('');
   const { setCurrentPage } = useUIStore();
+  const { staff } = useAccess();
+  // Scanning saves a purchase, so it follows the Purchases page's access.
+  const canScan = !staff || canOpen(staff.role, 'purchases');
+  const scan = () => setCurrentPage('purchases', { scan: '1' });
   const refresh = useRefreshKey();
   useEffect(() => {
     shopAPI
@@ -37,9 +47,16 @@ export function ShopOverview() {
           <h1>Your shop at a glance</h1>
           <p>Sales, customer dues and stock — together in one place.</p>
         </div>
-        <button className="shop-primary" onClick={() => setCurrentPage('billing')}>
-          Go to billing →
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {canScan && (
+            <button className="shop-secondary" onClick={scan}>
+              <ScanLine size={17} /> Scan bill / challan
+            </button>
+          )}
+          <button className="shop-primary" onClick={() => setCurrentPage('billing')}>
+            <Receipt size={17} /> Go to billing
+          </button>
+        </div>
       </header>
       {error && <div className="shop-notice">{error}</div>}
       {!data ? (
@@ -53,6 +70,14 @@ export function ShopOverview() {
             <Stat label="Open repair jobs" value={data.repairs_open} />
           </div>
           <div className="shop-shortcuts">
+            {canScan && (
+              <button className="shop-shortcut-scan" onClick={scan}>
+                <strong>
+                  <ScanLine size={18} /> Scan bill / challan
+                </strong>
+                <span>Photo of a supplier bill → stock in →</span>
+              </button>
+            )}
             {[
               ['billing', 'Sales & invoices', 'Bill a sale or collect a payment'],
               ['estimates', 'Estimates', 'Create and open quotations'],
@@ -128,9 +153,14 @@ export function ShopOverview() {
               {data.overdue.slice(0, 6).map((i: any) => (
                 <div className="shop-history" key={i.id}>
                   <span>
-                    {i.customer_name}
+                    <EntityLink kind="customer" id={i.customer_id}>
+                      {i.customer_name}
+                    </EntityLink>
                     <small>
-                      {i.number} · Due {i.due_date}
+                      <EntityLink kind="invoice" id={i.id}>
+                        {i.number}
+                      </EntityLink>{' '}
+                      · Due {i.due_date}
                     </small>
                   </span>
                   <strong>{money(i.remaining_amount)}</strong>
@@ -150,8 +180,16 @@ export function StockPurchases() {
     [moves, setMoves] = useState<any[]>([]),
     [draft, setDraft] = useState<any>(null),
     [adjust, setAdjust] = useState<any>(null),
+    [scanning, setScanning] = useState(false),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
+  // "Scan bill / challan" on the overview opens this page with the scanner already open.
+  const { pageParams, setCurrentPage } = useUIStore();
+  useEffect(() => {
+    if (pageParams.scan !== '1') return;
+    setScanning(true);
+    setCurrentPage('purchases');
+  }, [pageParams.scan, setCurrentPage]);
   const load = async () => {
     try {
       const [p, b, m] = await Promise.all([documentAPI.getProducts(), shopAPI.purchases(), shopAPI.movements()]);
@@ -193,6 +231,9 @@ export function StockPurchases() {
             onClick={() => setAdjust({ product_id: '', quantity: 0, reason: '', reference: '' })}
           >
             Adjust stock
+          </button>
+          <button className="shop-primary" onClick={() => setScanning(true)}>
+            <ScanLine size={17} /> Scan bill / challan
           </button>
           <button
             className="shop-primary"
@@ -248,7 +289,11 @@ export function StockPurchases() {
                 <tr key={p.id}>
                   <td>
                     {p.date}
-                    <small>{p.reference || 'No supplier bill number'}</small>
+                    <small>
+                      {p.reference || 'No supplier bill number'}
+                      {p.document_type === 'challan' ? ' · challan' : ''}
+                      {p.scanned ? ' · scanned' : ''}
+                    </small>
                   </td>
                   <td>{p.supplier}</td>
                   <td>
@@ -419,6 +464,15 @@ export function StockPurchases() {
                       />
                       Cost includes GST
                     </label>
+                    <Field label={`Serial numbers (one per line)`}>
+                      <textarea
+                        aria-label={`Purchase serial numbers ${i + 1}`}
+                        rows={2}
+                        value={l.serials_text || ''}
+                        placeholder="Optional, for TVs, fridges, phones…"
+                        onChange={(e) => linePatch(i, { serials_text: e.target.value })}
+                      />
+                    </Field>
                   </td>
                   <td>
                     <button
@@ -452,7 +506,16 @@ export function StockPurchases() {
               disabled={busy}
               onClick={() =>
                 void act(async () => {
-                  await shopAPI.createPurchase(draft);
+                  await shopAPI.createPurchase({
+                    ...draft,
+                    lines: draft.lines.map(({ serials_text, ...line }: any) => ({
+                      ...line,
+                      serials: String(serials_text || '')
+                        .split(/[\n,;]+/)
+                        .map((x: string) => x.trim())
+                        .filter(Boolean),
+                    })),
+                  });
                   setDraft(null);
                   setNotice('Purchase saved and stock increased.');
                 })
@@ -462,6 +525,18 @@ export function StockPurchases() {
             </button>
           </footer>
         </Modal>
+      )}
+      {scanning && (
+        <BillScanner
+          products={products}
+          purchases={purchases}
+          onClose={() => setScanning(false)}
+          onSaved={(message) => {
+            setScanning(false);
+            setNotice(message);
+            void load();
+          }}
+        />
       )}
       {adjust && (
         <Modal title="Adjust stock" onClose={() => setAdjust(null)}>
@@ -530,6 +605,57 @@ export function RepairJobs() {
   useEffect(() => {
     void load();
   }, [refresh]);
+  const { customers, invoices } = useShopData(['customers', 'invoices']);
+  const { pageParams, setCurrentPage } = useUIStore();
+  const blank = (extra: Record<string, unknown> = {}) => ({
+    customer_id: '',
+    customer_name: '',
+    mobile: '',
+    device: '',
+    serial_number: '',
+    issue: '',
+    accessories: '',
+    warranty: false,
+    estimate: 0,
+    promised_date: '',
+    notes: '',
+    status: 'Received',
+    ...extra,
+  });
+  // Opened from a customer or a serial with "new repair job": start the job with what is known.
+  useEffect(() => {
+    if (pageParams.new !== 'repair') return;
+    const c = customers.find((x) => x.id === pageParams.customer);
+    if (pageParams.customer && !c && !customers.length) return; // wait for customers to load
+    setSendAfterSave(true);
+    setDraft(
+      blank({
+        customer_id: c?.id || '',
+        customer_name: c?.name || '',
+        mobile: c?.mobile || '',
+        serial_number: pageParams.serial || '',
+        device: pageParams.device || '',
+        warranty: pageParams.warranty === '1',
+      }),
+    );
+    setCurrentPage('repairs');
+  }, [pageParams.new, customers.length]);
+  // What the serial number says about the sale and warranty, for a new job.
+  const sale = draft && !draft.id ? findSerialSale(invoices, String(draft.serial_number || '')) : null;
+  const ends = saleWarrantyEnd(sale);
+  useEffect(() => {
+    if (!sale || draft?.id) return;
+    setDraft((d: any) =>
+      d && {
+        ...d,
+        warranty: !!ends && ends >= today(),
+        customer_id: d.customer_id || sale.invoice.customer_id || '',
+        customer_name: d.customer_name || sale.invoice.customer_name || '',
+        mobile: d.mobile || sale.invoice.customer_mobile || '',
+        device: d.device || sale.line.description || '',
+      },
+    );
+  }, [sale?.invoice.id, sale?.line.id, ends]);
   return (
     <main className="shop-page">
       <header className="shop-page-header">
@@ -542,19 +668,7 @@ export function RepairJobs() {
           className="shop-primary"
           onClick={() => {
             setSendAfterSave(true);
-            setDraft({
-              customer_name: '',
-              mobile: '',
-              device: '',
-              serial_number: '',
-              issue: '',
-              accessories: '',
-              warranty: false,
-              estimate: 0,
-              promised_date: '',
-              notes: '',
-              status: 'Received',
-            });
+            setDraft(blank());
           }}
         >
           + Receive device
@@ -600,13 +714,25 @@ export function RepairJobs() {
                   <td>
                     <strong>{j.number}</strong>
                     <small>
-                      {j.customer_name} · {j.mobile}
+                      {j.customer_id ? (
+                        <EntityLink kind="customer" id={j.customer_id}>
+                          {j.customer_name}
+                        </EntityLink>
+                      ) : (
+                        j.customer_name
+                      )}{' '}
+                      · {j.mobile}
                     </small>
                   </td>
                   <td>
                     <strong>{j.device}</strong>
                     <small>
-                      {j.serial_number} · {j.issue}
+                      {j.serial_number ? (
+                        <EntityLink kind="serial" id={j.serial_number}>
+                          {j.serial_number}
+                        </EntityLink>
+                      ) : null}{' '}
+                      · {j.issue}
                       {j.warranty ? ' · Warranty' : ''}
                     </small>
                   </td>
@@ -682,7 +808,16 @@ export function RepairJobs() {
                 ))}
               </select>
             </Field>
-            <Field label="Warranty job">
+            <Field
+              label="Warranty job"
+              hint={
+                sale
+                  ? `Sold on ${sale.invoice.number} (${sale.invoice.issue_date}) · ${ends ? (ends >= today() ? 'warranty till ' : 'warranty ended ') + ends : 'no warranty on the bill'}`
+                  : !draft.id && String(draft.serial_number || '').trim().length > 3
+                    ? 'This serial is not on any bill'
+                    : undefined
+              }
+            >
               <select
                 disabled={!!draft.id}
                 value={String(draft.warranty)}
@@ -780,14 +915,14 @@ export function SalesReports() {
         </button>
       </header>
       {notice && <Notice message={notice} onDismiss={() => setNotice('')} />}
-      <section className="shop-card shop-toolbar">
+      <section className="shop-card shop-toolbar shop-filters">
         <Field label="From">
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
         <Field label="To">
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
-        <span>{rows.length} invoices</span>
+        <span className="shop-filters-count">{rows.length} invoices</span>
       </section>
       <div className="shop-stats">
         <Stat label="Sales billed" value={money(sums.sales)} />
@@ -869,7 +1004,11 @@ export function SalesReports() {
                   {r.number}
                   <small>{r.date}</small>
                 </td>
-                <td>{r.invoice_number}</td>
+                <td>
+                  <EntityLink kind="invoice" id={r.invoice_id}>
+                    {r.invoice_number}
+                  </EntityLink>
+                </td>
                 <td>
                   {r.customer_name}
                   <small>{r.reason}</small>

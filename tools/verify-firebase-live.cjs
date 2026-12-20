@@ -50,7 +50,7 @@ async function run(){
    if(page==='Sales & invoices'){
     await js("(()=>{const input=document.querySelector('[aria-label=\"Item 1 description\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Sample invoice item');input.dispatchEvent(new Event('input',{bubbles:true}));})()");await waitFor("!document.querySelector('[aria-label=\"Sale type\"]').disabled");
     await js("(()=>{const s=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='installment'));s.value='installment';s.dispatchEvent(new Event('change',{bubbles:true}));})()");await waitFor("Boolean(document.querySelector('[role=dialog]'))");
-    for(const label of ['File Charge','Down Payment','Financed Amount','EMI Day of Month','EMI End Date (auto)','Subscription ID','Plan ID'])assert.ok(await js(`document.querySelector('[role=dialog]').innerText.includes(${JSON.stringify(label)})`));
+    for(const label of ['File Charge','Down Payment','Financed Amount','EMI Day of Month','EMI End Date (auto)'])assert.ok(await js(`document.querySelector('[role=dialog]').innerText.includes(${JSON.stringify(label)})`));
     const defaults=await js("Object.fromEntries([...document.querySelectorAll('[role=dialog] .shop-field')].filter(f=>f.querySelector('span')).map(f=>[f.querySelector('span').textContent,f.querySelector('input,select')?.value]))");assert.equal(defaults['Total EMIs *'],'8');assert.equal(defaults['EMI Day of Month (1-31)'],'4');assert.ok(!('Status' in defaults));
     const bounds=await js("(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return {width:r.width,screen:innerWidth};})()");assert.ok(bounds.width<=bounds.screen);
     await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await new Promise(resolve=>setTimeout(resolve,200));
@@ -109,10 +109,10 @@ async function run(){
  assert.ok(Array.isArray((await call('/customers')).data));
  assert.ok(Array.isArray((await call('/products')).data));
  const settings=(await call('/shop/settings')).data;
- assert.equal(settings.name_gu,'શોપસ્યુટ');
+ assert.equal(settings.name_gu,'શોપસ્યુટ ડેમો સ્ટોર');
  const customer=(await call('/customers')).data[0];assert.ok(customer);
  const oneTime=await win.webContents.executeJavaScript(`window.liveAPI({method:'post',url:'/invoices/one-time-print?paper=A5&language=gu',data:${JSON.stringify({number:'ONE-PREVIEW-CHECK',customer_id:customer.id,lines:[{description:'Print preview check',warranty_months:12,model_number:'MODEL-CHECK',product_number:'HIDDEN-CODE',quantity:1,rate:100} ]})},headers:{}}).then(r=>r.data)`);
- assert.ok(oneTime.includes('શોપસ્યુટ'));assert.ok(oneTime.includes('Warranty: 12 months'));assert.ok(oneTime.includes('Model no.: MODEL-CHECK'));assert.ok(!oneTime.includes('HIDDEN-CODE'));
+ assert.ok(oneTime.includes('શોપસ્યુટ ડેમો સ્ટોર'));assert.ok(oneTime.includes('Warranty: 12 months'));assert.ok(oneTime.includes('Model no.: MODEL-CHECK'));assert.ok(!oneTime.includes('HIDDEN-CODE'));
  const estimate=(await call('/estimates')).data.find(e=>e.number==='EST-0001');assert.ok(estimate);const expectedItems=(estimate.original_lines||estimate.lines).length;
  for(const language of ['en','gu'])for(const paper of ['A4','A5']){
   const printed=await call(`/estimates/${estimate.id}/print?paper=${paper}&language=${language}`);assert.equal(printed.status,200);if(settings.gstin)assert.ok(printed.data.includes('GSTIN: '+settings.gstin),'GSTIN missing from estimate');

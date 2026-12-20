@@ -10,6 +10,7 @@ import emisRouter from './routes/emis.js';
 import paymentsRouter from './routes/payments.js';
 import reportsRouter from './routes/reports.js';
 import seedRouter from './routes/seed.js';
+import visitsRouter from './routes/visits.js';
 import syncRouter from './routes/sync.js';
 import shopRouter from './routes/shop.js';
 import documentsRouter from './routes/documents.js';
@@ -30,7 +31,7 @@ app.use((req,res,next)=>{
   res.setHeader('X-Frame-Options','SAMEORIGIN');
   res.setHeader('Referrer-Policy','no-referrer');
   if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');
-  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'${req.path.endsWith('/print')?" 'unsafe-inline'":` 'nonce-${res.locals.documentNonce}'`}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`);
+  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'${req.path.endsWith('/print')?" 'unsafe-inline'":` 'nonce-${res.locals.documentNonce}'`}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`);
   next();
 });
 
@@ -41,12 +42,6 @@ app.use(cors({
   origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   credentials: true,
 }));
-
-// Request logging
-app.use((req: Request, _res: Response, next: NextFunction) => {
-  console.log(`${req.method} ${req.path}`);
-  next();
-});
 
 // Authentication covers every business route, including printed documents.
 app.use('/api', protect);
@@ -67,6 +62,7 @@ business.use('/', documentsRouter);
 business.use('/shop', shopRouter);
 business.use('/business', businessRouter);
 business.use('/suppliers', suppliersRouter);
+business.use('/visits', visitsRouter);
 app.use('/api', (req,res,next) => hubRequest(req,res,() => business(req,res,next)));
 
 // Health check

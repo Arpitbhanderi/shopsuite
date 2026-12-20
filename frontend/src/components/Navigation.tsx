@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useUIStore } from '../store/index';
+import { useUIStore, type PageId } from '../store/index';
 import {
   BarChart3,
   Users,
@@ -16,6 +16,15 @@ import {
   Wallet as WalletIcon,
   ShieldCheck,
   History,
+  IndianRupee,
+  MapPin,
+  BellRing,
+  PackagePlus,
+  Wrench,
+  Truck,
+  MessageSquare,
+  ChevronRight,
+  type LucideIcon,
 } from 'lucide-react';
 import api, { shopAPI } from '../services/api';
 import { useAccess, canOpen } from '../services/access';
@@ -89,6 +98,58 @@ const CloudBackupBadge: React.FC = () => {
   );
 };
 
+interface NavItem {
+  id: PageId;
+  label: string;
+  icon: LucideIcon;
+}
+/** Pages that are tabs of the Collection Hub. */
+const HUB_PAGES: string[] = ['collections', 'emis', 'payments', 'emi-history', 'emi-reports', 'emi-dashboard'];
+const GROUPS: Array<{ label: string; items: NavItem[] }> = [
+  { label: 'TODAY', items: [{ id: 'dashboard', label: 'Shop overview', icon: Home }] },
+  {
+    label: 'SELL',
+    items: [
+      { id: 'billing', label: 'Sales & invoices', icon: Receipt },
+      { id: 'estimates', label: 'Estimates & quotations', icon: ClipboardList },
+      { id: 'customers', label: 'Customers', icon: Users },
+      { id: 'credit', label: 'Khata / credit accounts', icon: CreditCard },
+    ],
+  },
+  {
+    label: 'COLLECT',
+    items: [
+      { id: 'collections', label: 'Collections & installments', icon: IndianRupee },
+      { id: 'visits', label: 'Customer visits', icon: MapPin },
+      { id: 'reminders', label: 'Payment reminders', icon: BellRing },
+    ],
+  },
+  {
+    label: 'STOCK & SERVICE',
+    items: [
+      { id: 'inventory', label: 'Products & stock', icon: Boxes },
+      { id: 'purchases', label: 'Purchases & stock in', icon: PackagePlus },
+      { id: 'repairs', label: 'Repairs & service', icon: Wrench },
+      { id: 'warranty', label: 'Warranty & serials', icon: ShieldCheck },
+    ],
+  },
+  {
+    label: 'BUSINESS',
+    items: [
+      { id: 'reports', label: 'Sales reports', icon: BarChart3 },
+      { id: 'cashbook', label: 'Daily cashbook & expenses', icon: WalletIcon },
+      { id: 'suppliers', label: 'Suppliers', icon: Truck },
+    ],
+  },
+];
+const MORE: NavItem[] = [
+  { id: 'sms', label: 'SMS messages', icon: MessageSquare },
+  { id: 'pdf-links', label: 'My PDF links', icon: FileText },
+  { id: 'backups', label: 'Backup history', icon: Cloud },
+  { id: 'activity', label: 'Activity log', icon: History },
+  { id: 'settings', label: 'Shop & bill settings', icon: Settings },
+];
+
 const Navigation: React.FC = () => {
   const { staff, required } = useAccess();
   const { currentPage, setCurrentPage } = useUIStore();
@@ -105,30 +166,26 @@ const Navigation: React.FC = () => {
     window.addEventListener('shop-settings-updated', refresh);
     return () => window.removeEventListener('shop-settings-updated', refresh);
   }, []);
-  const navItems = [
-    { id: 'dashboard', label: 'Shop overview', icon: Home, group: 'SHOP' },
-    { id: 'billing', label: 'Sales & invoices', icon: Receipt, group: 'SALES' },
-    { id: 'estimates', label: 'Estimates & quotations', icon: ClipboardList },
-    { id: 'credit', label: 'Credit accounts / Khata', icon: CreditCard },
-    { id: 'customers', label: 'Customers', icon: Users },
-    { id: 'inventory', label: 'Products & stock', icon: Boxes, group: 'STOCK & SERVICE' },
-    { id: 'purchases', label: 'Purchases & stock in', icon: Boxes },
-    { id: 'repairs', label: 'Repairs & service', icon: Settings },
-    { id: 'warranty', label: 'Warranty & serial lookup', icon: ShieldCheck },
-    { id: 'emi-dashboard', label: 'Installment dashboard', icon: Home, group: 'INSTALLMENTS' },
-    { id: 'emis', label: 'Installment plans', icon: CreditCard },
-    { id: 'payments', label: 'Installment payments', icon: FileText },
-    { id: 'emi-reports', label: 'Installment reports', icon: BarChart3 },
-    { id: 'reports', label: 'Sales reports', icon: BarChart3, group: 'BUSINESS' },
-    { id: 'cashbook', label: 'Daily cashbook & expenses', icon: WalletIcon },
-    { id: 'suppliers', label: 'Suppliers & visits', icon: Receipt },
-    { id: 'sms', label: 'SMS messages', icon: FileText },
-    { id: 'pdf-links', label: 'My PDF links', icon: FileText },
-    { id: 'reminders', label: 'Payment reminders', icon: ClipboardList },
-    { id: 'backups', label: 'Backup history', icon: Cloud },
-    { id: 'activity', label: 'Activity log', icon: History },
-    { id: 'settings', label: 'Shop & bill settings', icon: Settings },
-  ];
+  const [more, setMore] = useState(() => MORE.some((item) => item.id === currentPage));
+  const visible = (items: NavItem[]) => items.filter((item) => !staff || canOpen(staff.role, item.id));
+  const item = (entry: NavItem) => {
+    const Icon = entry.icon;
+    const isActive = currentPage === entry.id || (entry.id === 'collections' && HUB_PAGES.includes(currentPage));
+    return (
+      <button
+        key={entry.id}
+        onClick={() => setCurrentPage(entry.id)}
+        aria-current={isActive ? 'page' : undefined}
+        className={`w-full flex items-center text-left text-sm space-x-3 px-3 py-2.5 rounded-lg transition ${
+          isActive ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-800'
+        }`}
+      >
+        <Icon size={18} className="shrink-0" />
+        <span>{entry.label}</span>
+      </button>
+    );
+  };
+  const extra = visible(MORE);
   return (
     <div className="flex flex-col h-screen shop-sidebar text-white w-64 shrink-0">
       <div className="p-6 border-b border-gray-700">
@@ -136,28 +193,25 @@ const Navigation: React.FC = () => {
         <p className="text-sm text-gray-400">Electrical & Electronics</p>
       </div>
 
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {navItems
-          .filter((item) => !staff || canOpen(staff.role, item.id))
-          .map((item) => {
-            const Icon = item.icon;
-            const isActive = currentPage === item.id;
-            return (
-              <React.Fragment key={item.id}>
-                {item.group && <p className="shop-nav-group">{item.group}</p>}
-                <button
-                  key={item.id}
-                  onClick={() => setCurrentPage(item.id as any)}
-                  className={`w-full flex items-center text-left text-sm space-x-3 px-3 py-2.5 rounded-lg transition ${
-                    isActive ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-800'
-                  }`}
-                >
-                  <Icon size={18} className="shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              </React.Fragment>
-            );
-          })}
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Main">
+        {GROUPS.map((group) => {
+          const items = visible(group.items);
+          if (!items.length) return null;
+          return (
+            <React.Fragment key={group.label}>
+              <p className="shop-nav-group">{group.label}</p>
+              {items.map(item)}
+            </React.Fragment>
+          );
+        })}
+        {extra.length > 0 && (
+          <>
+            <button className="shop-nav-group w-full text-left flex items-center gap-1" aria-expanded={more} onClick={() => setMore(!more)}>
+              <ChevronRight size={14} className={more ? 'rotate-90 transition' : 'transition'} /> MORE
+            </button>
+            {more && extra.map(item)}
+          </>
+        )}
       </nav>
 
       <div className="p-4 border-t border-gray-700 text-sm text-gray-400 space-y-2">

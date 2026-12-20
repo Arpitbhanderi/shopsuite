@@ -13,7 +13,7 @@ app.whenReady().then(async()=>{let server,win;try{
  const base=`http://127.0.0.1:${server.address().port}/api`;
  const post=async(url,body)=>{const response=await fetch(base+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();assert.equal(response.status,201,JSON.stringify(data));return data;};
  const customer=await post('/customers',{name:'Print customer',mobile:'9876543210',address:'Main road',city:'Demo Town'});
- const config={customer_id:customer.id,sale_type:'installment',initial_payment:300,installment_file_charge:100,installment_count:6,installment_start_date:'2026-01-20',installment_day:31,installment_subscription_id:'SUB-123',installment_plan_reference:'PLAN-456',terms:'Please retain this invoice and pay installments on time.'};
+ const config={customer_id:customer.id,sale_type:'installment',initial_payment:300,installment_file_charge:100,installment_count:6,installment_start_date:'2026-01-20',installment_day:31,installment_notes:'Guarantor: Ramesh',terms:'Please retain this invoice and pay installments on time.'};
  const invoice=await post('/invoices',{...config,lines:[{description:'LED television',model_number:'TV-40',details:'40 inch smart TV',quantity:1,rate:1180,gst_rate:18},{description:'Speaker',model_number:'SP-2',quantity:1,rate:590,gst_rate:18}]});assert.equal(invoice.total,1870);
  win=new BrowserWindow({show:false,width:1000,height:1100,webPreferences:{offscreen:true}});
  const out=path.join(__dirname,'../.test-data/installment-print');fs.mkdirSync(out,{recursive:true});
@@ -22,7 +22,7 @@ app.whenReady().then(async()=>{let server,win;try{
   await load(invoice.id,paper,language,color);
   const state=await win.webContents.executeJavaScript(`(()=>{const p=document.querySelector('.page'),section=p.querySelector('.installment-summary'),rows=p.querySelector('.table-section'),payment=p.querySelector('.payment');return {pages:document.querySelectorAll('.page').length,summary:section.innerText,below:section.getBoundingClientRect().top>=rows.getBoundingClientRect().bottom-1,above:section.getBoundingClientRect().bottom<=payment.getBoundingClientRect().top+1,overflow:p.scrollHeight-p.clientHeight,text:p.innerText};})()`);
   assert.equal(state.pages,1,JSON.stringify(state));assert.ok(!state.text.includes('Shop Installments'));assert.ok(!state.text.includes('Installment file charge'));assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('tbody tr').length"),2);assert.ok(state.below&&state.above&&state.overflow<=2,JSON.stringify(state));
-  for(const value of ['100.00','300.00','1570.00','261.66','261.70','31/01/2026','30/06/2026','20/01/2026','SUB-123','PLAN-456'])assert.ok(state.summary.includes(value),value);
+  for(const value of ['100.00','300.00','1570.00','261.66','261.70','31/01/2026','30/06/2026','20/01/2026'])assert.ok(state.summary.includes(value),value);
   if(language==='en')for(const label of ['File charge','Down payment','Financed amount','Number of EMIs','Monthly EMI','Final EMI','EMI start date','EMI finish date','Plan start date'])assert.ok(state.summary.includes(label),label);
   assert.ok(state.text.includes('GSTIN: 24AAAAA0000A1Z8'));assert.ok(!state.text.includes('GST:'));assert.equal(await win.webContents.executeJavaScript("getComputedStyle(document.querySelector('.installment-summary')).borderTopColor"),color==='bw'?'rgb(0, 0, 0)':'rgb(233, 30, 99)');
   await win.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');

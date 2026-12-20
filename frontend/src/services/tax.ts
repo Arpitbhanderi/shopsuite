@@ -13,9 +13,17 @@ export function documentTotals(lines: any[], discount = 0) {
     const rate = Number(line.gst_rate || 0) / 100;
     const originalTaxable = line.price_includes_gst !== false ? base / (1 + rate) : base;
     subtotal += originalTaxable;
-    const lineTaxable = round(originalTaxable * factor);
-    taxable += lineTaxable;
-    tax += round(lineTaxable * rate);
+    if (line.price_includes_gst !== false) {
+      // Same as the server: the GST-included price is the line total; GST is the remainder.
+      const lineTotal = round(base * factor);
+      const lineTaxable = round(lineTotal / (1 + rate));
+      taxable += lineTaxable;
+      tax += round(lineTotal - lineTaxable);
+    } else {
+      const lineTaxable = round(originalTaxable * factor);
+      taxable += lineTaxable;
+      tax += round(lineTaxable * rate);
+    }
   }
   return {
     base: gross,

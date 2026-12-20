@@ -11,10 +11,10 @@ service cloud.firestore {
     function auditAfter() { return getAfter(/databases/$(database)/documents/_spark_audit/$(getAfter(/databases/$(database)/documents/_spark_shop/main).data.last_request)).data; }
     function audited(name, id) { return auditAfter().staff_id == request.auth.uid && (name + '/' + id) in auditAfter().paths; }
     function readable(name) {
-      return owner() || role('manager') || role('cashier') && name in ['customers','products','invoices','estimates','emis','payments','invoice_payments','khata_entries','stock_movements','shop_settings','repairs','purchases'] || role('technician') && name in ['customers','products','repairs','shop_settings'];
+      return owner() || role('manager') || role('cashier') && name in ['customers','products','invoices','estimates','emis','payments','invoice_payments','khata_entries','stock_movements','shop_settings','repairs','purchases','serial_units','customer_visits'] || role('technician') && name in ['customers','products','repairs','shop_settings'];
     }
     function cashierWrite(name) {
-      return role('cashier') && (name in ['customers','invoices','estimates','payments','invoice_payments','khata_entries','stock_movements','emis'] || name == 'products' && resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock','updated_at']) && request.resource.data.stock >= 0);
+      return role('cashier') && (name in ['customers','invoices','estimates','payments','invoice_payments','khata_entries','stock_movements','emis','serial_units','customer_visits'] || name == 'products' && resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock','updated_at']) && request.resource.data.stock >= 0);
     }
     function valid(name,id) {
       return (name == 'shop_settings' || request.resource.data.id == id)
@@ -23,7 +23,8 @@ service cloud.firestore {
         && (name != 'estimates' || request.resource.data.total is number && request.resource.data.total >= 0)
         && (name != 'invoice_payments' || request.resource.data.amount is number && request.resource.data.amount > 0)
         && (name != 'khata_entries' || request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.direction in ['debit','credit'] && request.resource.data.customer_id is string && request.resource.data.date is string)
-        && (name != 'payments' || request.resource.data.amount is number && request.resource.data.amount >= 0);
+        && (name != 'payments' || request.resource.data.amount is number && request.resource.data.amount >= 0)
+        && (name != 'serial_units' || request.resource.data.serial is string && request.resource.data.serial.size() > 0 && request.resource.data.serial.size() <= 60 && request.resource.data.product_id is string && request.resource.data.status in ['in_stock','sold']);
     }
     match /_spark_staff/{uid} {
       allow get: if request.auth != null && (request.auth.uid == uid || owner());

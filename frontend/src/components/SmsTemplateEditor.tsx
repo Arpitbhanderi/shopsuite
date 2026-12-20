@@ -66,7 +66,7 @@ export default function SmsTemplateEditor({ onClose }: { onClose: () => void }) 
       body,
       example,
       'Alex',
-      withPdf ? 'https://your-firebase-project.web.app/document.html#' + 'a'.repeat(64) : '',
+      withPdf ? location.origin + '/document.html#' + 'a'.repeat(64) : '',
     ),
     stats = smsEncoding(preview);
   const changed = body !== (saved?.body ?? defaultTemplateBody(selected));

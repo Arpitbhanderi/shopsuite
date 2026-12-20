@@ -75,6 +75,16 @@ export function watchDocumentShares(next: (shares: any[]) => void, error: (error
     error,
   );
 }
+/** Calls a Cloud Function (Mumbai region) as the signed-in staff member. */
+export async function callFunction(name: string, data: any) {
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  try {
+    return (await httpsCallable(getFunctions(app, 'asia-south1'), name, { timeout: 120_000 })(data)).data as any;
+  } catch (error: any) {
+    throw Object.assign(new Error(error?.message || 'Could not reach the server'), { code: error?.code });
+  }
+}
+
 export const emulatorBindings =
   import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATORS === '1'
     ? { db, doc, setDoc, getDocFromServer, runTransaction }
@@ -106,6 +116,8 @@ const names = [
   'supplier_tasks',
   'supplier_returns',
   'khata_entries',
+  'serial_units',
+  'customer_visits',
 ];
 type Staff = { id: string; email: string; name: string; role: string; active: boolean; version: number };
 let staff: Staff | null = null,
@@ -125,12 +137,56 @@ const record = (name: string, id: string) => doc(db, '_spark_shop', 'main', name
 function failure(status: number, message: string): never {
   throw Object.assign(new Error(message), { shopStatus: status });
 }
+// The last confirmed staff profile for this device. When the phone reopens the
+// app before its connection is up, the saved Firebase login opens with this
+// profile instead of showing the sign-in form; the live staff watcher still
+// signs the device out if the account is disabled or changed.
+const profileKey = (uid: string) => 'shopsuite-staff-profile:' + uid;
+function rememberProfile(value: Staff) {
+  try {
+    localStorage.setItem(profileKey(value.id), JSON.stringify(value));
+  } catch {
+    /* storage full or blocked: startup just needs the connection */
+  }
+}
+function forgetProfiles() {
+  for (const key of Object.keys(localStorage))
+    if (key.startsWith('shopsuite-staff-profile:')) localStorage.removeItem(key);
+}
+function savedProfile(uid: string): Staff | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(profileKey(uid)) || 'null');
+    return value?.id === uid && value.active ? value : null;
+  } catch {
+    return null;
+  }
+}
 async function profile() {
   if (!auth.currentUser) failure(401, 'Please sign in.');
-  const snapshot = await getDocFromServer(doc(db, '_spark_staff', auth.currentUser.uid));
+  const uid = auth.currentUser.uid;
+  let snapshot;
+  try {
+    snapshot = await Promise.race([
+      getDocFromServer(doc(db, '_spark_staff', uid)),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(Object.assign(new Error('Connection timed out'), { code: 'unavailable' })), 12000),
+      ),
+    ]);
+  } catch (error: any) {
+    const code = String(error?.code || '').replace(/^firestore\//, '');
+    const offline = ['unavailable', 'deadline-exceeded', 'unknown'].includes(code) || !navigator.onLine;
+    const saved = offline ? savedProfile(uid) : null;
+    if (!saved) throw error;
+    staff = saved;
+    return staff;
+  }
   const value = snapshot.data() as Staff | undefined;
-  if (!value?.active) failure(401, 'Your staff account is disabled or has not been approved.');
-  staff = { ...value, id: auth.currentUser.uid };
+  if (!value?.active) {
+    localStorage.removeItem(profileKey(uid));
+    failure(401, 'Your staff account is disabled or has not been approved.');
+  }
+  staff = { ...value, id: uid };
+  rememberProfile(staff);
   return staff;
 }
 function watch(userId: string) {
@@ -149,18 +205,21 @@ function watch(userId: string) {
     (snapshot) => {
       const next = snapshot.data() as Staff | undefined;
       if (!next?.active) {
+        forgetProfiles();
         void signOut(auth);
         window.dispatchEvent(new Event('shopsuite-signed-out'));
         return;
       }
       const saved = localStorage.getItem(key);
       if (saved && Number(saved) !== next.version) {
+        forgetProfiles();
         void signOut(auth);
         window.dispatchEvent(new Event('shopsuite-signed-out'));
         return;
       }
       localStorage.setItem(key, String(next.version));
       staff = { ...next, id: userId };
+      rememberProfile(staff);
     },
     (error) => {
       liveError = error.message;
@@ -638,6 +697,7 @@ async function handle(method: string, url: string, body: any, id: string) {
   if (path === '/access/login') {
     for (const key of Object.keys(localStorage))
       if (key.startsWith('shopsuite-staff-version:')) localStorage.removeItem(key);
+    forgetProfiles();
     const login = await signInWithEmailAndPassword(auth, body.email, body.password);
     localStorage.removeItem('shopsuite-staff-version:' + login.user.uid);
     const value = await profile();
@@ -650,6 +710,7 @@ async function handle(method: string, url: string, body: any, id: string) {
   if (path === '/access/me') return { status: 200, data: publicStaff(staff!), headers: {} };
   if (path === '/access/logout') {
     (window as any).ShopSuiteAndroid?.stopSmsGateway?.();
+    forgetProfiles();
     await signOut(auth);
     return { status: 200, data: { ok: true }, headers: {} };
   }

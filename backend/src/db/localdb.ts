@@ -313,6 +313,8 @@ export const collections = {
   supplierVisits: () => new CollectionRef('supplier_visits'),
   supplierTasks: () => new CollectionRef('supplier_tasks'),
   supplierReturns: () => new CollectionRef('supplier_returns'),
+  serialUnits: () => new CollectionRef('serial_units'),
+  customerVisits: () => new CollectionRef('customer_visits'),
 };
 
 export function getBatch(): WriteBatch {

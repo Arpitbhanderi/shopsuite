@@ -1,9 +1,16 @@
 // Counter Bot settings live on this device only. The Gemini key is never put
 // in the app bundle or in shop records; each device that runs the bot holds it.
 export type VoiceLanguage = 'hi' | 'gu' | 'en';
+export type BotEngine = 'live' | 'classic';
 export interface BotSettings {
   apiKey: string;
+  /** live = Gemini Live (Gemini's own voice, real-time); classic = one request per question + device voice. */
+  engine: BotEngine;
   model: string;
+  /** Gemini Live model; empty = pick the best one this key offers. */
+  liveModel: string;
+  /** Gemini Live voice name; empty = Gemini's default voice. */
+  liveVoice: string;
   /** Money actions above this amount need a spoken "yes" first. 0 = always ask. */
   confirmAbove: number;
   speakReplies: boolean;
@@ -17,7 +24,10 @@ const KEY = 'shopsuite-counter-bot';
 // while the full flash models can take minutes. Voice needs the fast one.
 const defaults: BotSettings = {
   apiKey: '',
+  engine: 'live',
   model: 'gemini-flash-lite-latest',
+  liveModel: '',
+  liveVoice: '',
   confirmAbove: 2000,
   speakReplies: true,
   voices: { hi: '', gu: '', en: '' },
@@ -31,7 +41,10 @@ export function loadSettings(): BotSettings {
       typeof saved.voices?.[language] === 'string' ? saved.voices[language] : '';
     return {
       apiKey: typeof saved.apiKey === 'string' ? saved.apiKey : defaults.apiKey,
+      engine: saved.engine === 'classic' ? 'classic' : 'live',
       model: typeof saved.model === 'string' && saved.model.trim() ? saved.model.trim() : defaults.model,
+      liveModel: typeof saved.liveModel === 'string' ? saved.liveModel.trim() : '',
+      liveVoice: typeof saved.liveVoice === 'string' ? saved.liveVoice.trim() : '',
       confirmAbove:
         Number.isFinite(Number(saved.confirmAbove)) && Number(saved.confirmAbove) >= 0
           ? Number(saved.confirmAbove)

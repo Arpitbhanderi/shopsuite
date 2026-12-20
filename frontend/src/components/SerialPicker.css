@@ -1,0 +1,8 @@
+.serial-picker { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--shop-accent, #2563eb) 6%, transparent); }
+.serial-picker p { margin: 0 0 6px; font-size: 13px; }
+.serial-picker small { opacity: 0.8; }
+.serial-picker-filter { width: 100%; max-width: 260px; margin-bottom: 6px; }
+.serial-picker-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.serial-picker-chips button { font-family: ui-monospace, monospace; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--shop-border, #d0d5dd); background: transparent; cursor: pointer; }
+.serial-picker-chips button.on { background: var(--shop-accent, #2563eb); border-color: var(--shop-accent, #2563eb); color: #fff; }
+.serial-picker-chips button:disabled { opacity: 0.4; cursor: not-allowed; }

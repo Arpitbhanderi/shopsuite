@@ -4,6 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import { documentAPI, shopAPI } from '../services/api';
 import { saveDownload } from '../services/download';
 import { gstReport, gstCsvFiles, invoicesInPeriod, profitReport } from '../services/gstReports';
+import { Download } from 'lucide-react';
 import { Empty, Stat, errorText, money } from './ShopUI';
 
 /** GST return working files and profit for the selected invoice dates. */
@@ -40,42 +41,52 @@ export default function GstProfitReports({ from, to, returns }: { from: string; 
     <section className="shop-card">
       <div className="shop-toolbar">
         <h2>{tab === 'gst' ? 'GST returns (GSTR-1 / GSTR-3B)' : 'Profit & margin'}</h2>
-        <button className={tab === 'gst' ? 'shop-primary' : 'shop-secondary'} onClick={() => setTab('gst')}>
-          GST
-        </button>
-        <button className={tab === 'profit' ? 'shop-primary' : 'shop-secondary'} onClick={() => setTab('profit')}>
-          Profit
-        </button>
-        {tab === 'gst' && (
-          <button className="shop-secondary" onClick={() => void downloadGst()} disabled={!period.length}>
-            Download GST files (ZIP)
-          </button>
-        )}
+        <div className="flex items-center gap-3 ml-auto">
+          <div className="ui-segment" role="tablist" aria-label="Report">
+            <button role="tab" aria-selected={tab === 'gst'} onClick={() => setTab('gst')}>
+              GST
+            </button>
+            <button role="tab" aria-selected={tab === 'profit'} onClick={() => setTab('profit')}>
+              Profit
+            </button>
+          </div>
+          {tab === 'gst' && (
+            <button onClick={() => void downloadGst()} disabled={!period.length}>
+              <Download size={15} /> Download GST files (ZIP)
+            </button>
+          )}
+        </div>
       </div>
       {error && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-red-700 px-6 pt-4">
           {error}
         </p>
       )}
       {tab === 'gst' ? (
         <>
-          <p className="text-sm text-slate-500">
-            Working files for your accountant: B2B, B2CS and HSN summary for GSTR-1, and the 3.1 table for GSTR-3B.
-            Returns and credit notes are listed separately so they can be adjusted when filing.
-          </p>
-          <div className="shop-stats">
-            <Stat label="Taxable value" value={money(gst.summary.taxable)} hint={`${gst.summary.invoices} invoices`} />
-            <Stat label="CGST + SGST" value={money(gst.summary.cgst + gst.summary.sgst)} />
-            <Stat label="IGST" value={money(gst.summary.igst)} />
-            <Stat label="Returns / credit notes" value={money(gst.credit.amount)} hint="adjust when filing" />
+          <div className="shop-card-body">
+            <p className="text-sm text-slate-500">
+              Working files for your accountant: B2B, B2CS and HSN summary for GSTR-1, and the 3.1 table for GSTR-3B.
+              Returns and credit notes are listed separately so they can be adjusted when filing.
+            </p>
+            <div className="shop-stats">
+              <Stat
+                label="Taxable value"
+                value={money(gst.summary.taxable)}
+                hint={`${gst.summary.invoices} invoices`}
+              />
+              <Stat label="CGST + SGST" value={money(gst.summary.cgst + gst.summary.sgst)} />
+              <Stat label="IGST" value={money(gst.summary.igst)} />
+              <Stat label="Returns / credit notes" value={money(gst.credit.amount)} hint="adjust when filing" />
+            </div>
+            {gst.warnings.length > 0 && (
+              <ul className="text-sm text-amber-700 list-disc pl-5">
+                {gst.warnings.slice(0, 8).map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
           </div>
-          {gst.warnings.length > 0 && (
-            <ul className="text-sm text-amber-700 list-disc pl-5">
-              {gst.warnings.slice(0, 8).map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          )}
           <table className="shop-table">
             <thead>
               <tr>
@@ -105,30 +116,32 @@ export default function GstProfitReports({ from, to, returns }: { from: string; 
         </>
       ) : (
         <>
-          <p className="text-sm text-slate-500">
-            Revenue is the taxable value (before GST). Cost is the product cost saved on each bill line when it was
-            created.
-          </p>
-          <div className="shop-stats">
-            <Stat label="Revenue (ex GST)" value={money(profit.total.revenue)} />
-            <Stat label="Cost of goods" value={money(profit.total.cost)} />
-            <Stat
-              label="Gross profit"
-              value={money(profit.total.profit)}
-              hint={profit.total.revenue ? pct((profit.total.profit / profit.total.revenue) * 100) : ''}
-            />
-          </div>
-          {profit.missingCost > 0 && (
-            <p className="text-sm text-amber-700">
-              {profit.missingCost} bill lines have no cost price, so their profit is overstated. Set cost prices in
-              Products & stock.
+          <div className="shop-card-body">
+            <p className="text-sm text-slate-500">
+              Revenue is the taxable value (before GST). Cost is the product cost saved on each bill line when it was
+              created.
             </p>
-          )}
+            <div className="shop-stats">
+              <Stat label="Revenue (ex GST)" value={money(profit.total.revenue)} />
+              <Stat label="Cost of goods" value={money(profit.total.cost)} />
+              <Stat
+                label="Gross profit"
+                value={money(profit.total.profit)}
+                hint={profit.total.revenue ? pct((profit.total.profit / profit.total.revenue) * 100) : ''}
+              />
+            </div>
+            {profit.missingCost > 0 && (
+              <p className="text-sm text-amber-700">
+                {profit.missingCost} bill lines have no cost price, so their profit is overstated. Set cost prices in
+                Products & stock.
+              </p>
+            )}
+          </div>
           {!period.length ? (
             <Empty>No invoices in this period.</Empty>
           ) : (
             <>
-              <h3>By category</h3>
+              <h3 className="shop-card-heading">By category</h3>
               <table className="shop-table">
                 <thead>
                   <tr>
@@ -153,7 +166,7 @@ export default function GstProfitReports({ from, to, returns }: { from: string; 
                   ))}
                 </tbody>
               </table>
-              <h3>By month</h3>
+              <h3 className="shop-card-heading">By month</h3>
               <table className="shop-table">
                 <thead>
                   <tr>
@@ -176,7 +189,7 @@ export default function GstProfitReports({ from, to, returns }: { from: string; 
                   ))}
                 </tbody>
               </table>
-              <h3>Top products by profit</h3>
+              <h3 className="shop-card-heading">Top products by profit</h3>
               <table className="shop-table">
                 <thead>
                   <tr>

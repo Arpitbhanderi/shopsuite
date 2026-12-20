@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
-import { collections, addDoc, updateDoc, getDocById, toJsDate, getBatch } from '../db/localdb.js';
+import { collections, addDoc, updateDoc, getDocById, getBatch } from '../db/localdb.js';
 import { v4 as uuidv4 } from 'uuid';
 import { receiptSnapshot, renderReceipt } from '../paymentReceipt.js';
 import { defaultBusiness } from './shop.js';
+import { actor, historyEntry, receivedDate, shortText, todayIST } from '../installmentHistory.js';
 
 const router = Router();
 
@@ -19,8 +20,24 @@ interface Payment {
   created_at: Date;
   updated_at: Date;
   received_at?: string | null;
+  received_by?: string;
+  received_by_id?: string;
+  recorded_at?: string;
+  notes?: string;
+  history?: any[];
   receipt?: ReturnType<typeof receiptSnapshot>;
+  late_fee?: number;
+  late_fee_status?: 'due' | 'paid' | 'waived' | '';
+  late_fee_note?: string;
+  late_fee_paid_at?: string;
+  late_fee_mode?: string;
+  late_fee_reference?: string;
+  late_fee_received_by?: string;
+  late_fee_waived_by?: string;
+  late_fee_autopay?: { addon_id: string; subscription_id: string; added_at: string; by: string } | null;
 }
+
+const rupees = (n: number) => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 async function snapshot(payment: Payment) {
   const plan: any = await getDocById('emis', payment.emi_id);
@@ -98,8 +115,9 @@ router.post('/', async (req: Request, res: Response) => {
       reference_id: reference_id || '',
       created_at: new Date(),
       updated_at: new Date(),
-      received_at: status === 'Done' ? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null,
+      received_at: status === 'Done' ? todayIST() : null,
     };
+    if (payment.status === 'Done') Object.assign(payment, { received_by: actor(req).by, received_by_id: actor(req).by_id, recorded_at: new Date().toISOString(), history: [historyEntry(req, 'paid', { amount: Number(amount), mode: mode || '', reference: reference_id || '', received_at: payment.received_at })] });
 
     if (payment.status === 'Done') {
       const receipt = await snapshot(payment);
@@ -113,82 +131,62 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// Get due payments
-router.get('/due', async (_req: Request, res: Response) => {
+// Late fee on one installment. It is kept apart from the installment amount and
+// the invoice: set (add or change), paid, unpaid, waive or remove. Undoing,
+// waiving and removing need the owner or a manager. A fee waiting on the next
+// Razorpay AutoPay charge must be taken off AutoPay first (done by the server).
+router.put('/:id/late-fee', async (req: Request, res: Response) => {
   try {
-    const now = new Date();
-    const paymentSnapshot = await collections.payments()
-      .where('status', '==', 'Remaining')
-      .get();
-
-    const duePayments = [];
-    for (const payDoc of paymentSnapshot.docs) {
-      const payment = payDoc.data() as Payment;
-      const paymentDate = toJsDate(payment.payment_date);
-      const daysOverdue = Math.floor((now.getTime() - paymentDate.getTime()) / (1000 * 60 * 60 * 24));
-
-      const emiDoc = await collections.emis().doc(payment.emi_id).get();
-      const emi = emiDoc.data();
-      if (emi) {
-        const customerDoc = await collections.customers().doc(emi.customer_id).get();
-        const customer = customerDoc.data();
-        if (customer) {
-          duePayments.push({
-            id: payDoc.id,
-            customer_name: customer.name,
-            emi_amount: payment.amount,
-            due_date: payment.payment_date,
-            days_overdue: daysOverdue,
-          });
-        }
-      }
-    }
-
-    res.json(duePayments);
+    const id = String(req.params.id);
+    const existing = await getDocById<Payment>('payments', id);
+    if (!existing) return res.status(404).json({ error: 'Payment not found' });
+    const action = String(req.body.action || '');
+    const who = actor(req);
+    const manager = !who.role || ['owner', 'manager'].includes(who.role);
+    const fee = Number(existing.late_fee) || 0, status = existing.late_fee_status || '';
+    const onAutopay = !!existing.late_fee_autopay?.addon_id && status === 'due';
+    const cleared = { late_fee_paid_at: '', late_fee_mode: '', late_fee_reference: '', late_fee_received_by: '', late_fee_waived_by: '' };
+    let patch: Partial<Payment> = {}, note = '', extra: Record<string, any> = {};
+    if (['unpaid', 'waive', 'remove'].includes(action) && !manager) return res.status(403).json({ error: 'Only the owner or a manager can undo, waive or remove a late fee.' });
+    if (onAutopay && action !== 'paid') return res.status(409).json({ error: 'This late fee is on the next AutoPay charge. Take it off AutoPay first.' });
+    if (action === 'set') {
+      const amount = Number(Number(req.body.amount).toFixed(2));
+      if (!Number.isFinite(amount) || amount < 1 || amount > 100000) return res.status(400).json({ error: 'Enter a late fee between ₹1 and ₹1,00,000.' });
+      if (status === 'paid') return res.status(409).json({ error: 'This late fee is already received. Undo it before changing it.' });
+      patch = { late_fee: amount, late_fee_status: 'due', late_fee_note: shortText(req.body.note), late_fee_autopay: null, ...cleared };
+      note = status === 'due' && fee !== amount ? `Late fee changed from ${rupees(fee)} to ${rupees(amount)}` : `Late fee ${rupees(amount)} added`;
+      extra = { amount };
+      if (patch.late_fee_note) note += ` · ${patch.late_fee_note}`;
+    } else if (action === 'paid') {
+      if (status !== 'due') return res.status(409).json({ error: 'There is no late fee due on this installment.' });
+      const day = receivedDate(req.body.received_at);
+      if (day === null) return res.status(400).json({ error: 'Choose a valid received date that is not in the future' });
+      const mode = shortText(req.body.mode, 40) || 'Cash', reference = shortText(req.body.reference_id, 100);
+      patch = { late_fee_status: 'paid', late_fee_paid_at: day || todayIST(), late_fee_mode: mode, late_fee_reference: reference, late_fee_received_by: who.by };
+      note = `Late fee ${rupees(fee)} received`;
+      extra = { amount: fee, mode, reference, received_at: patch.late_fee_paid_at };
+    } else if (action === 'unpaid') {
+      if (status !== 'paid') return res.status(409).json({ error: 'This late fee is not marked received.' });
+      if (/^pay_/.test(existing.late_fee_reference || '')) return res.status(409).json({ error: 'This late fee was paid through Razorpay. Refund it in Razorpay instead.' });
+      patch = { late_fee_status: 'due', ...cleared };
+      note = `Late fee ${rupees(fee)} receipt undone${req.body.reason ? ' · ' + shortText(req.body.reason) : ''}`;
+      extra = { amount: fee };
+    } else if (action === 'waive') {
+      if (status !== 'due') return res.status(409).json({ error: 'There is no late fee due on this installment.' });
+      patch = { late_fee_status: 'waived', late_fee_waived_by: who.by };
+      note = `Late fee ${rupees(fee)} waived${req.body.reason ? ' · ' + shortText(req.body.reason) : ''}`;
+      extra = { amount: fee };
+    } else if (action === 'remove') {
+      if (!status || status === 'paid') return res.status(409).json({ error: status ? 'A received late fee cannot be removed. Undo it first.' : 'There is no late fee on this installment.' });
+      patch = { late_fee: 0, late_fee_status: '', late_fee_note: '', late_fee_autopay: null, ...cleared };
+      note = `Late fee ${rupees(fee)} removed${req.body.reason ? ' · ' + shortText(req.body.reason) : ''}`;
+    } else return res.status(400).json({ error: 'Choose set, paid, unpaid, waive or remove for a late fee' });
+    const updateData: Partial<Payment> = { ...patch, updated_at: new Date(), history: [...(existing.history || []), historyEntry(req, 'late_fee', { ...extra, note })].slice(-100) };
+    await updateDoc('payments', id, updateData);
+    res.json({ ...existing, ...updateData });
   } catch (error) {
-    console.error('Error fetching due payments:', error);
-    res.status(500).json({ error: 'Failed to fetch due payments' });
-  }
-});
-
-// Get overdue payments
-router.get('/overdue', async (_req: Request, res: Response) => {
-  try {
-    const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-
-    const paymentSnapshot = await collections.payments()
-      .where('status', '==', 'Remaining')
-      .get();
-
-    const overduePayments = [];
-    for (const payDoc of paymentSnapshot.docs) {
-      const payment = payDoc.data() as Payment;
-      const paymentDate = toJsDate(payment.payment_date);
-
-      if (paymentDate < thirtyDaysAgo) {
-        const daysOverdue = Math.floor((now.getTime() - paymentDate.getTime()) / (1000 * 60 * 60 * 24));
-        const emiDoc = await collections.emis().doc(payment.emi_id).get();
-        const emi = emiDoc.data();
-        if (emi) {
-          const customerDoc = await collections.customers().doc(emi.customer_id).get();
-          const customer = customerDoc.data();
-          if (customer) {
-            overduePayments.push({
-              id: payDoc.id,
-              name: customer.name,
-              outstanding: emi.amount,
-              days_overdue: daysOverdue,
-            });
-          }
-        }
-      }
-    }
-
-    res.json(overduePayments);
-  } catch (error) {
-    console.error('Error fetching overdue payments:', error);
-    res.status(500).json({ error: 'Failed to fetch overdue payments' });
+    console.error('Error updating late fee:', error);
+    res.status(500).json({ error: 'Failed to update late fee' });
   }
 });
 
@@ -203,20 +201,34 @@ router.put('/:id', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Payment not found' });
     }
     if (!['Done','Remaining'].includes(status)) return res.status(400).json({error:'Choose Done or Remaining for an installment'});
+    const chosenDate = receivedDate(req.body.received_at);
+    if (chosenDate === null) return res.status(400).json({error:'Choose a valid received date that is not in the future'});
 
+    const wasDone = existing.status === 'Done', nowDone = status === 'Done';
     const updateData: Partial<Payment> = {
       status,
-      payment_date: payment_date || new Date(),
+      payment_date: payment_date || existing.payment_date || new Date(),
       updated_at: new Date(),
-      received_at: status === 'Done' ? existing.received_at || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null,
+      received_at: nowDone ? chosenDate || existing.received_at || todayIST() : null,
     };
     if (mode !== undefined) updateData.mode = mode;
-    if (reference_id !== undefined) updateData.reference_id = reference_id;
-    if (status === 'Done' && (existing.status !== 'Done' || !existing.receipt)) {
+    if (reference_id !== undefined) updateData.reference_id = shortText(reference_id, 100);
+    if (req.body.notes !== undefined) updateData.notes = shortText(req.body.notes);
+    // Who received this installment. Kept until the payment is undone; the history keeps every change.
+    if (nowDone && !wasDone) Object.assign(updateData, { received_by: actor(req).by, received_by_id: actor(req).by_id, recorded_at: new Date().toISOString() });
+    if (!nowDone) Object.assign(updateData, { received_by: '', received_by_id: '', recorded_at: '', notes: '' });
+    const merged0 = { ...existing, ...updateData };
+    const action = nowDone && !wasDone ? 'paid' : !nowDone && wasDone ? 'undone' : nowDone && ['received_at','mode','reference_id','notes'].some((key) => String((existing as any)[key] ?? '') !== String((merged0 as any)[key] ?? '')) ? 'edited' : '';
+    if (action) updateData.history = [...(existing.history || []), historyEntry(req, action, {
+      amount: Number(existing.amount), mode: merged0.mode || '', reference: merged0.reference_id || '', received_at: wasDone && !nowDone ? existing.received_at || '' : merged0.received_at || '',
+      note: action === 'undone' ? shortText(req.body.reason) : merged0.notes || '',
+      ...(action === 'edited' ? { before: { received_at: existing.received_at || '', mode: existing.mode || '', reference: existing.reference_id || '' } } : {}),
+    })].slice(-100);
+    if (nowDone && (!wasDone || !existing.receipt)) {
       const receipt = await snapshot({...existing,...updateData});
       if (receipt) updateData.receipt = receipt;
-    } else if (status === 'Done' && existing.receipt) {
-      updateData.receipt = {...existing.receipt, mode: mode ?? existing.receipt.mode, reference: reference_id ?? existing.receipt.reference};
+    } else if (nowDone && existing.receipt) {
+      updateData.receipt = {...existing.receipt, mode: merged0.mode || existing.receipt.mode, reference: merged0.reference_id ?? existing.receipt.reference, received: merged0.received_at || existing.receipt.received};
     }
 
     if(existing.invoice_id){

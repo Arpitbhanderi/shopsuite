@@ -6,8 +6,9 @@ import documents from '../backend/src/routes/documents';
 import shop from '../backend/src/routes/shop';
 import business from '../backend/src/routes/business';
 import suppliers from '../backend/src/routes/suppliers';
+import visits from '../backend/src/routes/visits';
 import { setStage } from '../backend/src/db/localdb.js';
-const mounted = [['/customers',customers],['/emis',emis],['/payments',payments],['/reports',reports],['',documents],['/shop',shop],['/business',business],['/suppliers',suppliers]] as const;
+const mounted = [['/customers',customers],['/emis',emis],['/payments',payments],['/reports',reports],['',documents],['/shop',shop],['/business',business],['/suppliers',suppliers],['/visits',visits]] as const;
 export async function dispatch(method:string,url:string,body:any,stage:any,staff:any) {
   setStage(stage);
   const parsed = new URL(url,'https://shop.invalid');

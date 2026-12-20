@@ -39,13 +39,6 @@ export const customerAPI = {
   create: (data: Partial<Customer>) => api.post<Customer>('/customers', data),
   update: (id: string, data: Partial<Customer>) => api.put<Customer>(`/customers/${id}`, data),
   delete: (id: string) => api.delete(`/customers/${id}`),
-  importCSV: (file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return api.post('/customers/import', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-  },
 };
 
 export const emiAPI = {
@@ -62,14 +55,11 @@ export const paymentAPI = {
   getByEMI: (emiId: string) => api.get<Payment[]>(`/payments/emi/${emiId}`),
   create: (data: Partial<Payment>) => api.post<Payment>('/payments', data),
   update: (id: string, data: Partial<Payment>) => api.put<Payment>(`/payments/${id}`, data),
-  getDue: () => api.get('/payments/due'),
-  getOverdue: () => api.get('/payments/overdue'),
+  /** action: set (amount, note), paid (mode, received_at, reference_id), unpaid, waive or remove (reason). */
+  lateFee: (id: string, data: Record<string, any>) => api.put<Payment>(`/payments/${id}/late-fee`, data),
 };
 
 export const reportAPI = {
-  getCollectionSummary: () => api.get('/reports/collection-summary'),
-  getDuePayments: () => api.get('/reports/due-payments'),
-  getDefaulters: () => api.get('/reports/defaulters'),
   exportCSV: (type: string) => api.get(`/reports/export?type=${type}`, { responseType: 'blob' }),
 };
 

@@ -8,7 +8,7 @@ const checks = [
   'verify-billing.mjs', 'verify-business.mjs', 'verify-suppliers.mjs', 'verify-update.mjs', 'verify-gstin.mjs',
   'verify-customer-number-reuse.mjs', 'verify-sales-refinement.mjs', 'verify-connected.mjs', 'verify-invoice-archive.mjs',
   'verify-sms-templates.mjs', 'verify-installment-defaults.mjs', 'verify-khata-browser-engine.mjs', 'verify-update-firebase.mjs',
-  'verify-historical-report-exports.mjs', 'verify-invoice-freshness.mjs', 'verify-campaigns-account-payments.mjs', 'verify-audit-fixes.mjs',
+  'verify-historical-report-exports.mjs', 'verify-invoice-freshness.mjs', 'verify-campaigns-account-payments.mjs', 'verify-audit-fixes.mjs', 'verify-serials-scan.mjs', 'verify-scan-bill-337.mjs', 'verify-installment-history.mjs', 'verify-razorpay.mjs', 'verify-visits.mjs',
 ];
 const only = process.argv.slice(2);
 const failed = [];

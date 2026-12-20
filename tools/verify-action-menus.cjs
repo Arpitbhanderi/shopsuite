@@ -53,12 +53,12 @@ async function run(){
  await open(w,'installment plan');assert.equal(await js(w,`[...document.querySelectorAll('[role=menu] button')].find(b=>b.textContent.trim()==='Edit EMI').disabled`),true);
  assert.ok(await js(w,`document.querySelector('[role=menu]').textContent.includes('SMS plan details')`));
  await item(w,'SMS plan details');await wait(w,`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.equal(await js(w,`Boolean(document.querySelector('.shop-modal'))`),false);
- await open(w,'EMI 1');assert.deepEqual(await js(w,`[...document.querySelectorAll('[role=menu] button')].map(b=>b.textContent.trim())`),['SMS receipt','Send PDF link','View / Print receipt','Undo']);
+ await open(w,'EMI 1');assert.deepEqual(await js(w,`[...document.querySelectorAll('[role=menu] button')].map(b=>b.textContent.trim())`),['SMS receipt','Send PDF link','View / Print receipt','Correct date / mode / reference','Undo payment…']);
  await item(w,'View / Print receipt');await wait(w,`document.querySelector('iframe')?.contentWindow?.printReady`);await close(w);
  await open(w,'EMI 2');assert.ok(await js(w,`document.querySelector('[role=menu]').textContent.includes('SMS reminder')`));await item(w,'SMS reminder');await wait(w,`document.querySelector('.sms-toast')?.textContent==='SMS queued for sending.'`);assert.equal(await js(w,`Boolean(document.querySelector('.shop-modal'))`),false);
  console.log('Checking installment payment and undo');await open(w,'EMI 2');await item(w,'Mark paid - UPI');await wait(w,`document.querySelector('.shop-modal[role=dialog]')`);await close(w);
  assert.equal((await call(w,'get','/payments/emi/'+installment.installment_plan_id)).data[1].mode,'UPI');
- await open(w,'EMI 2');await item(w,'Undo');await wait(w,`document.querySelector('[data-installment-card="2"]').textContent.includes('Remaining')`);
+ await open(w,'EMI 2');await item(w,'Undo payment…');await wait(w,`document.querySelector('.shop-modal[role=dialog]')`);await click(w,'Undo payment');await wait(w,`document.querySelector('[data-installment-card="2"]').textContent.includes('Remaining')`);
  await open(w,'EMI 1');await js(w,'new Promise(resolve=>setTimeout(resolve,650))');await w.webContents.capturePage();fs.writeFileSync(path.join(out,'installments-desktop.png'),(await w.webContents.capturePage()).toPNG());
  await js(w,`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);w.setSize(390,844);await open(w,'EMI 1');await js(w,'new Promise(resolve=>setTimeout(resolve,650))');
  assert.equal(await js(w,`[...document.querySelectorAll('[data-installment-card]')].every(c=>{const r=c.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})`),true);

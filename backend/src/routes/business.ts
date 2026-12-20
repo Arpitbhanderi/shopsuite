@@ -1,4 +1,5 @@
 import { renderSmsTemplate,smsDate } from '../smsTemplates.js';
+import { releaseSerials } from '../serials.js';
 import { supplierAccounts, supplierAccount } from './supplierAccounts.js';
 import { normalizeLines, totals } from './documents.js';
 import { Router } from 'express';
@@ -26,7 +27,7 @@ router.get('/reconciliation', async (req,res) => {
   if(!validDate(date)) return res.status(400).json({error:'Choose a valid date'});
   const [receipts,emis,expenses,supplierPayments,returns,closings] = await Promise.all(['invoice_payments','payments','expenses','supplier_payments','sales_returns','cash_closings'].map(n=>getAllDocs<any>(n)));
   const summary=modes.map(mode=>{
-    const incoming=receipts.filter(p=>p.mode===mode && day(p.payment_date)===date).reduce((n,p)=>n+Number(p.amount),0)+emis.filter(p=>p.status==='Done' && !p.invoice_id && p.mode===mode && day(p.received_at)===date).reduce((n,p)=>n+Number(p.amount),0);
+    const incoming=receipts.filter(p=>p.mode===mode && day(p.payment_date)===date).reduce((n,p)=>n+Number(p.amount),0)+emis.filter(p=>p.status==='Done' && !p.invoice_id && p.mode===mode && day(p.received_at)===date).reduce((n,p)=>n+Number(p.amount),0)+emis.filter(p=>p.late_fee_status==='paid' && p.late_fee_mode===mode && day(p.late_fee_paid_at)===date).reduce((n,p)=>n+Number(p.late_fee||0),0);
     const outgoing=expenses.filter(p=>p.mode===mode && p.date===date).reduce((n,p)=>n+Number(p.amount),0)+supplierPayments.filter(p=>!p.voided_at && p.mode===mode && p.date===date).reduce((n,p)=>n+Number(p.amount),0)+returns.filter(p=>p.mode===mode && p.date===date).reduce((n,p)=>n+Number(p.refund_amount || 0),0);
     const closing=closings.find(c=>c.date===date&&c.mode===mode);
     const expected=money(Number(closing?.opening || 0)+incoming-outgoing);
@@ -54,11 +55,42 @@ router.post('/supplier-payments', async(req,res)=>{
   const receipt={id:uuid(),purchase_id:purchase.id,supplier:purchase.supplier,amount:money(Number(b.amount)),mode:b.mode,date:b.date,reference:String(b.reference||''),created_at:new Date()};await addDoc('supplier_payments',receipt);res.status(201).json(receipt);
 });
 
+// One payment to a supplier (e.g. the weekly payment) spread over their unpaid
+// bills and challans, oldest first, the same way khata payments are applied.
+router.post('/supplier-payments/allocate', async (req, res) => {
+  const b = req.body, supplier = String(b.supplier || '').trim(), key = supplier.toLowerCase();
+  if (!supplier || !positive(b.amount) || !modes.includes(b.mode) || !validDate(b.date)) return res.status(400).json({ error: 'Choose the supplier, a positive amount, payment mode and date' });
+  const [bills, payments] = await Promise.all([supplierAccounts(), getAllDocs<any>('supplier_payments')]);
+  const paidOn = (id: string) => payments.filter((p) => !p.voided_at && p.purchase_id === id).reduce((n, p) => n + Number(p.amount), 0);
+  const open = bills
+    .filter((bill) => String(bill.supplier).trim().toLowerCase() === key)
+    .map((bill) => ({ bill, balance: money(Number(bill.total) - paidOn(bill.id)) }))
+    .filter((entry) => entry.balance > 0)
+    .sort((x, y) => String(x.bill.date || '').localeCompare(String(y.bill.date || '')) || String(x.bill.created_at || '').localeCompare(String(y.bill.created_at || '')));
+  const owed = money(open.reduce((n, entry) => n + entry.balance, 0));
+  let left = money(Number(b.amount));
+  if (!open.length) return res.status(400).json({ error: `Nothing is owed to ${supplier}. Record the bill or challan first.` });
+  if (left > owed) return res.status(400).json({ error: `The payment is more than the ₹${owed} owed to ${open[0].bill.supplier}.` });
+  const batch = getBatch(), receipts: any[] = [];
+  for (const entry of open) {
+    if (left <= 0) break;
+    const amount = money(Math.min(left, entry.balance));
+    left = money(left - amount);
+    const receipt = { id: uuid(), purchase_id: entry.bill.id, supplier: entry.bill.supplier, amount, mode: b.mode, date: b.date, reference: String(b.reference || ''), notes: String(b.notes || ''), created_at: new Date() };
+    batch.set(collections.supplierPayments().doc(receipt.id), receipt);
+    receipts.push({ ...receipt, bill_reference: entry.bill.reference || '' });
+  }
+  await batch.commit();
+  res.status(201).json({ receipts, owed_before: owed, owed_after: money(owed - Number(b.amount)) });
+});
+
 router.get('/reminder-queue', async(_req,res)=>{
   const [invoices,emis,payments,customers,logs]=await Promise.all([getAllDocs<any>('invoices'),getAllDocs<any>('emis'),getAllDocs<any>('payments'),getAllDocs<any>('customers'),getAllDocs<any>('reminders')]);
   const items:any[]=[];
   for(const i of invoices.filter(i=>!i.deleted_at&&!i.returned_at&&!i.emi_id&&!i.installment_plan_id&&i.sale_type!=='bajaj'&&Number(i.remaining_amount)>0))items.push({key:`invoice:${i.id}`,kind:'Invoice',reference:i.number,customer_name:i.customer_name,mobile:i.customer_mobile||customers.find(c=>c.id===i.customer_id)?.mobile,amount:i.remaining_amount,due_date:i.due_date||'',target_id:i.id});
-  for(const p of payments.filter(p=>p.status==='Remaining')){const e=emis.find(e=>e.id===p.emi_id);if(!e)continue;const c=customers.find(c=>c.id===e.customer_id);items.push({key:`payment:${p.id}`,kind:'Installment',reference:`${e.product_name} · installment ${p.payment_number}`,customer_name:e.customer_name||c?.name,mobile:c?.mobile,amount:p.amount,due_date:day(p.payment_date),target_id:p.id,product_name:e.product_name,installment:`${p.payment_number} of ${e.total_emis}`});}
+  // Razorpay charges these itself; a failed charge (pending/halted) or a paused plan still needs a reminder.
+  const charging=(e:any)=>!!e.razorpay?.subscription_id&&['created','authenticated','active'].includes(e.razorpay?.status);
+  for(const p of payments.filter(p=>p.status==='Remaining')){const e=emis.find(e=>e.id===p.emi_id);if(!e||charging(e))continue;const c=customers.find(c=>c.id===e.customer_id);const fee=p.late_fee_status==='due'&&!p.late_fee_autopay?.addon_id?Number(p.late_fee||0):0;items.push({key:`payment:${p.id}`,kind:'Installment',reference:`${e.product_name} · installment ${p.payment_number}`,customer_name:e.customer_name||c?.name,mobile:c?.mobile,amount:money(Number(p.amount)+fee),late_fee:fee,autopay_status:e.razorpay?.subscription_id?e.razorpay.status:'',due_date:day(p.payment_date),target_id:p.id,product_name:e.product_name,installment:`${p.payment_number} of ${e.total_emis}`});}
   res.json(items.sort((a,b)=>(a.due_date||'9999').localeCompare(b.due_date||'9999')).map(i=>({...i,message:renderSmsTemplate(i.kind==='Invoice'?'invoiceReminder':'emiReminder',{invoice:i.reference,installment:i.installment || i.reference,product:i.product_name || '',balance:String(i.amount),amount:String(i.amount),due:smsDate(i.due_date)},i.customer_name),last_contact:logs.filter(l=>l.key===i.key).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0]||null})));
 });
 router.post('/reminder-log',async(req,res)=>{
@@ -98,6 +130,15 @@ router.post('/invoices/:id/partial-return',async(req,res)=>{
   for(const [id,change] of stock){const p:any=await getDocById('products',id);if(!p||Number(p.stock)+change<0)return res.status(400).json({error:'Replacement item has insufficient stock'});batch.update(collections.products().doc(id),{stock:Number(p.stock)+change,updated_at:new Date()});if(change){const movementId=uuid();batch.set(collections.stockMovements().doc(movementId),{id:movementId,product_id:id,product_name:p.name,quantity:change,reason:replacement?'Exchange':'Partial return',reference:invoice.number,date:b.date,created_at:new Date()});}}
   const paid=money(Number(invoice.paid_amount)-refundable);const remaining=money(Math.max(0,Number(invoice.total)-returnedTotal-paid));
   const record={id:returnId,number:`RET-${Date.now()}`,invoice_id:invoice.id,invoice_number:invoice.number,gst_type:invoice.gst_type || 'unspecified',customer_gstin:invoice.customer_gstin || '',customer_mobile:invoice.customer_mobile || '',customer_address:invoice.customer_address || '',customer_id:invoice.customer_id||'',customer_name:invoice.customer_name||'Walk-in customer',amount:credit,tax_amount:taxCredit,refund_amount:money(refundable-applied),exchange_credit:applied,exchange_invoice_id:replacement?.id||'',lines:returnedLines,reason:String(b.reason),mode:b.mode,date:b.date,created_at:new Date()};
+  // Returned TVs etc. go back into serial stock: the serials named in the request,
+  // or every serial of a line that is now fully returned.
+  await releaseSerials(batch, invoice.id, [...quantities].map(([index, quantity]) => {
+    const line = invoice.lines[index];
+    const named = b.lines.filter((l: any) => Number(l.index) === index).flatMap((l: any) => Array.isArray(l.serials) ? l.serials : []);
+    const already = previous.reduce((n, r) => n + (r.lines || []).filter((l: any) => l.index === index).reduce((s: number, l: any) => s + Number(l.quantity), 0), 0);
+    const full = already + quantity >= Number(line.quantity) - 0.000001;
+    return { product_id: String(line.product_id || ''), serials: named.length ? named : full ? line.serials || [] : [] };
+  }));
   // All validation finishes before this one atomic database commit.
   batch.set(collections.invoices().doc(invoice.id),{...invoice,returned_total:returnedTotal,returned_tax:money(Number(invoice.returned_tax||0)+taxCredit),paid_amount:paid,refunded_total:money(Number(invoice.refunded_total||0)+refundable),remaining_amount:remaining,payment_status:remaining===0?'paid':paid>0?'partial':'pending',...(allReturned?{returned_at:new Date(),status:'cancelled'}:{}),updated_at:new Date()});
   batch.set(collections.salesReturns().doc(returnId),record);

@@ -1,3 +1,4 @@
+import SerialPicker from './SerialPicker';
 import KhataAccount from './KhataAccount';
 import KhataImport from './KhataImport';
 import AccountPayment from './AccountPayment';
@@ -21,6 +22,7 @@ import NumberInput from './NumberInput';
 import { newInstallmentDefaults } from '../services/installments';
 import InvoiceInstallmentPopup from './InvoiceInstallmentPopup';
 import { useUIStore } from '../store/index';
+import { EntityLink, toast } from '../ui';
 import { useAccess } from '../services/access';
 import ReturnExchange from './ReturnExchange';
 import BarcodeScanner from './BarcodeScanner';
@@ -33,10 +35,14 @@ import { AddCustomerDialog, DeleteRecordDialog, ReceivePaymentDialog, emptyCusto
 import SearchSelect from './SearchSelect';
 import { categoryName, categoryKey, productCategories, productBrands } from '../services/categories';
 import { useEffect, useState } from 'react';
-import { Plus, Search, FileText, Pencil, Trash2, Wallet } from 'lucide-react';
+import { Plus, Search, FileText, Pencil, Trash2, Wallet, Printer } from 'lucide-react';
 import { customerAPI, documentAPI, shopAPI } from '../services/api';
 import { DocumentEditorPage, Empty, Field, Modal, Preview, Stat, errorText, money, today } from './ShopUI';
 import { Notice } from './ShopUI';
+import RazorpayCheckout from '../features/billing/RazorpayCheckout';
+import InstallmentBrief from '../features/billing/InstallmentBrief';
+import { useShopData } from '../data/shopData';
+import { razorpayStatus } from '../services/razorpay';
 const quotationStatus = (status?: string) =>
   ['accepted', 'denied', 'converted'].includes(status || '') ? status! : 'pending';
 const quotationLabels: Record<string, string> = {
@@ -53,6 +59,8 @@ type Line = {
   product_number?: string;
   model_number?: string;
   serial_number?: string;
+  /** Units (serial numbers) picked from stock for this line. */
+  serials?: string[];
   warranty_months?: number;
   quantity: number;
   unit?: string;
@@ -101,7 +109,9 @@ const labels = {
   credit: ['Credit accounts · Khata', 'Track customer balances and receive payments on credit sales.'],
 };
 export default function ShopWorkbench({ mode }: { mode: Mode }) {
-  const { setCurrentPage } = useUIStore();
+  const { setCurrentPage, openEntity, pageParams } = useUIStore();
+  // Installment plans for the AutoPay and EMI line under each installment bill.
+  const { emis: planList, payments: planPayments } = useShopData(['emis', 'payments']);
   const { staff } = useAccess();
   const canManageStock = !staff || ['owner', 'manager'].includes(staff.role);
   const canDelete = !staff || staff.role === 'owner';
@@ -123,6 +133,7 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
     [account, setAccount] = useState<any>(null),
     [customer, setCustomer] = useState<any>(null);
   const [installmentDraft, setInstallmentDraft] = useState<any>(null);
+  const [checkout, setCheckout] = useState<{ data: any; output?: 'print' | 'pdf' | 'preview' } | null>(null);
   const [installmentError, setInstallmentError] = useState('');
   const [sendAfterSave, setSendAfterSave] = useState(true),
     [sendAfterPayment, setSendAfterPayment] = useState(true);
@@ -177,6 +188,12 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
   useEffect(() => {
     void load();
   }, [refresh]);
+  // Opened from a customer or another screen with "new bill": start the bill for that customer.
+  useEffect(() => {
+    if (mode !== 'billing' || pageParams.new !== 'invoice') return;
+    setCurrentPage('billing');
+    void start(false, pageParams.customer || '');
+  }, [pageParams.new]);
   async function act(work: () => Promise<void>) {
     setBusy(true);
     setNotice('');
@@ -251,6 +268,14 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
   };
   const sums = documentTotals(editor?.lines || [], Number(editor?.discount || 0));
   const fileCharge = editor?.sale_type === 'installment' ? Number(editor.installment_file_charge || 0) : 0;
+  /** A new installment bill on AutoPay goes through Razorpay before it is saved. */
+  const razorpayFirst =
+    !!editor &&
+    mode !== 'estimates' &&
+    !editor.id &&
+    !editor.one_time &&
+    editor.sale_type === 'installment' &&
+    editor.installment_collection_method === 'Razorpay AutoPay';
   const total = Math.round((sums.total + fileCharge) * 100) / 100;
   function openInstallments(previousSaleType = editor.sale_type) {
     setInstallmentError('');
@@ -343,6 +368,21 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
         setNotice('One-time invoice ready. Customer is saved; no sale, payment or stock record was created.');
         return;
       }
+      // A new installment bill on Razorpay AutoPay: make sure Razorpay can be reached before anything is saved.
+      const wantsAutopay =
+        mode !== 'estimates' &&
+        !editor.id &&
+        editor.sale_type === 'installment' &&
+        editor.installment_collection_method === 'Razorpay AutoPay';
+      if (wantsAutopay && !(await razorpayStatus()).configured)
+        throw new Error(
+          'Razorpay AutoPay cannot be reached right now, so the bill was not saved. Check the internet and try again, or choose another collection method.',
+        );
+      // Razorpay first: the checkout window creates AutoPay, then saves the bill.
+      if (wantsAutopay) {
+        setCheckout({ data, output });
+        return;
+      }
       const r =
         mode === 'estimates'
           ? editor.id
@@ -362,11 +402,13 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
       if (output)
         setPreview({ kind: mode === 'estimates' ? 'estimates' : 'invoices', doc: r.data, autoAction: output });
       await load();
-      setNotice(
-        r.data.installment_plan_id
-          ? `${r.data.number} saved with a linked installment plan. Open Installment payments to collect payments.`
-          : `${r.data.number} saved.`,
-      );
+      if (mode !== 'estimates')
+        toast(`${r.data.number} saved${r.data.installment_plan_id ? ' with an installment plan' : ''}.`, {
+          action: r.data.installment_plan_id
+            ? { label: 'Open installments', run: () => openEntity('plan', r.data.installment_plan_id) }
+            : { label: 'Open', run: () => openEntity('invoice', r.data.id) },
+        });
+      else toast(`${r.data.number} saved.`);
     });
   }
   async function showPayment(d: any) {
@@ -533,9 +575,13 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
       </ActionMenu>
     ) : (
       <ActionMenu label={d.number}>
-        <button onClick={() => setPreview({ kind: 'invoices', doc: d })}>
+        <button onClick={() => openEntity('invoice', d.id)}>
           <FileText size={14} />
-          Open
+          Open details
+        </button>
+        <button onClick={() => setPreview({ kind: 'invoices', doc: d })}>
+          <Printer size={14} />
+          View / Print
         </button>
         <button
           disabled={!!d.emi_id || !!d.installment_plan_id || !!d.returned_at || !!d.returned_total}
@@ -552,7 +598,9 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
           <Wallet size={14} />
           {d.sale_type === 'bajaj' ? 'Payment history' : 'Receive'}
         </button>
-        {d.installment_plan_id && <button onClick={() => setCurrentPage('emis')}>Installments</button>}
+        {d.installment_plan_id && (
+          <button onClick={() => openEntity('plan', d.installment_plan_id)}>Installments</button>
+        )}
         <button
           disabled={!!d.returned_at || !!d.installment_plan_id || !canManageStock}
           onClick={() => setReturnDraft({ invoice: d, reason: '', mode: 'Cash', date: today() })}
@@ -1036,14 +1084,28 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                         : docs.map((d) => (
                             <tr key={d.id}>
                               <td>
-                                <strong>{d.number}</strong>
+                                <strong>
+                                  {mode === 'estimates' ? (
+                                    d.number
+                                  ) : (
+                                    <EntityLink kind="invoice" id={d.id}>
+                                      {d.number}
+                                    </EntityLink>
+                                  )}
+                                </strong>
                                 <small>
                                   {d.issue_date}
                                   {d.due_date && ` · Due ${d.due_date}`}
                                 </small>
                               </td>
                               <td>
-                                {d.customer_name || 'Walk-in customer'}
+                                {d.customer_id ? (
+                                  <EntityLink kind="customer" id={d.customer_id}>
+                                    {d.customer_name || 'Customer'}
+                                  </EntityLink>
+                                ) : (
+                                  d.customer_name || 'Walk-in customer'
+                                )}
                                 <small>{d.customer_mobile}</small>
                               </td>
                               <td>{money(d.total)}</td>
@@ -1085,6 +1147,12 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                                     `Due ${money(d.remaining_amount ?? d.total)}`
                                   )}
                                 </span>
+                                {d.installment_plan_id && !d.deleted_at && (
+                                  <InstallmentBrief
+                                    plan={planList.find((e) => e.id === d.installment_plan_id)}
+                                    payments={planPayments}
+                                  />
+                                )}
                               </td>
                               <td>
                                 {mode === 'billing' ? (
@@ -1109,9 +1177,12 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                                         void act(async () => {
                                           const r = await documentAPI.convertEstimate(d.id);
                                           await load();
-                                          setNotice(
-                                            `Invoice ${r.data.number} created. Open Sales & invoices to view it.`,
-                                          );
+                                          toast(`Invoice ${r.data.number} created from the estimate.`, {
+                                            action: {
+                                              label: 'Open invoice',
+                                              run: () => openEntity('invoice', r.data.id),
+                                            },
+                                          });
                                         })
                                       }
                                     >
@@ -1328,6 +1399,18 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                       </output>
                     </Field>
                   </div>
+                  {mode !== 'estimates' && !editor.one_time && l.product_id && (
+                    <SerialPicker
+                      productId={l.product_id}
+                      invoiceId={editor.id}
+                      quantity={Number(l.quantity) || 0}
+                      value={l.serials || []}
+                      taken={editor.lines.flatMap((x: Line, j: number) =>
+                        j !== i && x.product_id === l.product_id ? x.serials || [] : [],
+                      )}
+                      onChange={(serials) => linePatch(i, { serials, serial_number: serials.join(', ') })}
+                    />
+                  )}
                   <details className="invoice-item-extra">
                     <summary>View more</summary>{' '}
                     <div className="shop-form-grid mt-3">
@@ -1566,6 +1649,11 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
               busy={busy}
             />
           )}
+          {notice && (
+            <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+              {notice}
+            </p>
+          )}
           <footer className="shop-modal-footer">
             <button className="shop-secondary" onClick={() => setEditor(null)}>
               Cancel
@@ -1573,12 +1661,16 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
             <button className="shop-secondary" disabled={busy} onClick={() => void save('preview')}>
               Preview
             </button>
-            <button className="shop-secondary" disabled={busy} onClick={() => void save('print')}>
-              Print
-            </button>
-            <button className="shop-secondary" disabled={busy} onClick={() => void save('pdf')}>
-              Save as PDF
-            </button>
+            {!razorpayFirst && (
+              <>
+                <button className="shop-secondary" disabled={busy} onClick={() => void save('print')}>
+                  Print
+                </button>
+                <button className="shop-secondary" disabled={busy} onClick={() => void save('pdf')}>
+                  Save as PDF
+                </button>
+              </>
+            )}
             <button className="shop-primary" disabled={busy} onClick={() => void save()}>
               {busy
                 ? 'Preparing...'
@@ -1586,7 +1678,9 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                   ? 'Preview / print only'
                   : editor.id
                     ? 'Save changes'
-                    : 'Save document'}
+                    : razorpayFirst
+                      ? 'Continue to Razorpay →'
+                      : 'Save document'}
             </button>
           </footer>
         </DocumentEditorPage>
@@ -1758,6 +1852,36 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
               setNotice('Payment received and balance updated.');
             })
           }
+        />
+      )}
+      {checkout && (
+        <RazorpayCheckout
+          data={checkout.data}
+          customer={customers.find((c) => c.id === checkout.data.customer_id)}
+          onBack={() => setCheckout(null)}
+          onSaved={(invoice) => {
+            if (sendAfterSave && customers.find((c) => c.id === invoice.customer_id)?.mobile)
+              sendDocumentSms({
+                kind: 'invoices',
+                id: invoice.id,
+                number: invoice.number,
+                message: documentMessage(invoice, customers, 'invoices'),
+              });
+            setEditor(null);
+            void load();
+          }}
+          onClose={() => {
+            const output = checkout.output;
+            setCheckout(null);
+            void load();
+            if (output && output !== 'preview')
+              setPreview({ kind: 'invoices', doc: checkout.data, autoAction: output });
+          }}
+          onOpenInvoice={(invoice) => {
+            setCheckout(null);
+            void load();
+            openEntity('invoice', invoice.id);
+          }}
         />
       )}
       {installmentDraft && editor && (

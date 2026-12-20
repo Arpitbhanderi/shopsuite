@@ -3,7 +3,7 @@
 //   "6a swtich"  finds "6A Modular Switch"  (words in any order, a typo)
 //   "2pin"       finds "2 Pin Top"          (spaces and punctuation ignored)
 //   "mod sw"     finds "Modular Switch"     (beginnings of words)
-//   "98111"      finds "+91 98111 22334"    (part of a number)
+//   "90000"      finds "+91 90000 00000"    (part of a number)
 //
 // Every word typed must be found somewhere in the record. Words of 4+ letters
 // may have one small typo (two for 8+ letters); numbers must match exactly.

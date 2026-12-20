@@ -257,7 +257,7 @@ const Reports: React.FC = () => {
                   <p className="p-6 text-center text-gray-500">No due payments 🎉</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="ui-table w-full text-sm">
                       <thead className="bg-gray-50 border-b">
                         <tr>
                           {['Customer', 'Mobile', 'Product', 'EMI #', 'Amount', 'Due Date', 'Status'].map((h) => (
@@ -300,7 +300,7 @@ const Reports: React.FC = () => {
                   <p className="p-6 text-center text-gray-500">No defaulters — everyone is on time 🎉</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="ui-table w-full text-sm">
                       <thead className="bg-gray-50 border-b">
                         <tr>
                           {['Customer', 'Mobile', 'Overdue EMIs', 'Outstanding', 'Max Days Overdue', 'Severity'].map(

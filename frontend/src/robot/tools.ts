@@ -2,11 +2,15 @@
 // screens use, so staff role limits, duplicate-request protection and the shop
 // audit trail apply to the bot exactly as they do to a person tapping buttons.
 // There are deliberately no delete, return, settings or staff tools.
+// SMS goes only through the shop's own templates, never text the model wrote.
 import api from '../services/api';
 import { allocateCreditPayment } from '../../../backend/src/creditPayments';
 import { useUIStore } from '../store/index';
 import { smartRank } from '../services/smartSearch';
 import type { ToolDeclaration } from './gemini';
+import { prepareSms } from '../services/sendSms';
+import { accountMessage, documentMessage, installmentMessage } from '../services/customerMessages';
+import type { SmsDraft } from '../services/sms';
 
 const MODES = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Mandate'];
 const PAGES = [
@@ -23,6 +27,7 @@ const PAGES = [
   'reports',
   'emi-dashboard',
   'emi-reports',
+  'emi-history',
   'cashbook',
   'reminders',
   'suppliers',
@@ -133,6 +138,67 @@ const text = (description: string) => ({ type: 'STRING', description });
 const numeric = (description: string) => ({ type: 'NUMBER', description });
 const choice = (description: string, values: string[]) => ({ type: 'STRING', description, enum: values });
 
+const invoiceArgs = {
+  invoice_id: text('id returned by create_sale'),
+  invoice_number: text('Bill number as heard, full or last digits'),
+  customer_id: text('id from find_customer, for their latest bill'),
+};
+const receiptArgs = {
+  payment_id: text('Installment payment id from mark_installment_paid'),
+  customer_id: text('id from find_customer, for their latest paid installment'),
+};
+const newestFirst = (list: any[], date: (item: any) => any) =>
+  [...list].sort(
+    (a, b) =>
+      day(date(b)).localeCompare(day(date(a))) ||
+      String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')),
+  );
+
+/** One bill by id, spoken number, customer (latest) or, with nothing given, today's latest. */
+async function findInvoice(args: any): Promise<{ invoice: any } | { printed: false; note: string; matches: any[] }> {
+  const invoices = ((await get('/invoices')) as any[]).filter((b) => !b.deleted_at);
+  const newest = (list: any[]) => newestFirst(list, (b) => b.issue_date);
+  let invoice: any;
+  if (args.invoice_id) invoice = invoices.find((b) => b.id === args.invoice_id);
+  else if (args.invoice_number) {
+    const wanted = normalize(args.invoice_number).replace(/ /g, '');
+    const digits = wanted.replace(/\D/g, '').replace(/^0+/, '');
+    const matches = invoices.filter((b) => {
+      const value = normalize(b.number).replace(/ /g, '');
+      return value === wanted || (!!digits && value.replace(/\D/g, '').replace(/^0+/, '') === digits);
+    });
+    if (matches.length > 1)
+      return {
+        printed: false,
+        note: 'More than one bill matches. Ask which one.',
+        matches: matches
+          .slice(0, 6)
+          .map((b) => ({ number: b.number, customer: b.customer_name, date: day(b.issue_date) })),
+      };
+    invoice = matches[0];
+  } else if (args.customer_id) invoice = newest(invoices.filter((b) => b.customer_id === args.customer_id))[0];
+  else invoice = newest(invoices.filter((b) => day(b.issue_date) === today()))[0];
+  return { invoice: invoice || fail('No matching bill found. Ask the user for the bill number or customer.') };
+}
+
+/** A paid installment by id, or the customer's most recently paid one. */
+async function findPaidInstallment(args: any) {
+  const [payments, emis] = (await Promise.all([get('/payments'), get('/emis')])) as any[][];
+  let payment: any;
+  if (args.payment_id) payment = payments.find((p) => p.id === args.payment_id);
+  else if (args.customer_id) {
+    const plans = new Set(emis.filter((e) => e.customer_id === args.customer_id).map((e) => e.id));
+    payment = newestFirst(
+      payments.filter((p) => plans.has(p.emi_id) && p.status === 'Done'),
+      (p) => p.payment_date,
+    )[0];
+  }
+  if (!payment) fail('No paid installment found. Use find_customer, or mark the installment paid first.');
+  if (payment.status !== 'Done') fail('This installment is not marked paid yet, so there is no receipt.');
+  const plan = emis.find((e) => e.id === payment.emi_id) || fail('Installment plan not found.');
+  return { payment, plan, payments };
+}
+
 export const tools: Tool[] = [
   {
     declaration: {
@@ -147,11 +213,14 @@ export const tools: Tool[] = [
         customerCard,
       );
       if (matches.length) return { matches };
-      // Names can be stored in Gujarati or English script; let the model match by sound.
+      // Names can be stored in Gujarati or English script, which text search cannot match.
+      // Send only names in the other script, compactly, so a voice session stays small.
+      const latin = /[a-z]/i.test(String(query));
+      const otherScript = customers.filter((c) => /[a-z]/i.test(String(c.name || '')) !== latin);
       return {
         matches: [],
-        note: 'No text match. If one of all_customers is clearly the same name in another script or spelling, use it; otherwise ask the user.',
-        all_customers: customers.slice(0, 200).map((c) => ({ id: c.id, name: c.name, city: c.city || '' })),
+        note: 'No text match. If one of other_script_names is clearly the same name said differently, use its id; otherwise ask the user to spell it or say the city.',
+        other_script_names: otherScript.slice(0, 120).map((c) => `${c.name}|${c.id}`),
       };
     },
   },
@@ -220,8 +289,8 @@ export const tools: Tool[] = [
       if (matches.length) return { matches };
       return {
         matches: [],
-        note: 'No text match. If one of all_products is clearly what the user means, use it; otherwise ask.',
-        all_products: products.slice(0, 250).map((p) => ({ id: p.id, name: p.name })),
+        note: 'No text match. If one of all_products ("name|id") is clearly what the user means, use its id; otherwise ask.',
+        all_products: products.slice(0, 150).map((p) => `${p.name}|${p.id}`),
       };
     },
   },
@@ -318,6 +387,101 @@ export const tools: Tool[] = [
       if (!PAGES.includes(page)) fail('Unknown page.');
       useUIStore.getState().setCurrentPage(page);
       return { opened: page };
+    },
+  },
+  {
+    declaration: {
+      name: 'print_invoice',
+      description:
+        'Print a sale invoice (bill) on the shop printer. Give invoice_id from create_sale, or the spoken bill number, or a customer_id for their latest bill. With nothing given it prints the latest bill of today.',
+      parameters: object(invoiceArgs),
+    },
+    async read(args) {
+      const found = await findInvoice(args);
+      if (!('invoice' in found)) return found;
+      const invoice = found.invoice;
+      useUIStore.getState().setBotPrint({ kind: 'invoices', id: invoice.id, number: invoice.number });
+      return {
+        print_dialog_opened: true,
+        invoice_number: invoice.number,
+        customer: invoice.customer_name || 'Walk-in',
+        total: money(invoice.total),
+        date: day(invoice.issue_date),
+      };
+    },
+  },
+  {
+    declaration: {
+      name: 'print_emi_receipt',
+      description:
+        'Print the receipt of a paid installment (EMI). Give payment_id from mark_installment_paid, or customer_id for their latest paid installment.',
+      parameters: object(receiptArgs),
+    },
+    async read(args) {
+      const { payment, plan } = await findPaidInstallment(args);
+      const number = `EMI-${payment.payment_number}-receipt`;
+      useUIStore.getState().setBotPrint({ kind: 'payments', id: payment.id, number });
+      return {
+        print_dialog_opened: true,
+        customer: plan.customer_name,
+        product: plan.product_name,
+        installment: payment.payment_number,
+        amount: money(payment.amount),
+      };
+    },
+  },
+  {
+    declaration: {
+      name: 'send_sms',
+      description:
+        'Send a confirmation SMS to a customer, only when the user asks for it. emi_receipt = installment received (payment_id or customer_id). invoice = bill details (invoice_id, invoice_number or customer_id). khata_balance = their current khata balance, e.g. after a khata payment (customer_id).',
+      parameters: object(
+        {
+          message: choice('Which message', ['emi_receipt', 'invoice', 'khata_balance']),
+          ...receiptArgs,
+          invoice_id: invoiceArgs.invoice_id,
+          invoice_number: invoiceArgs.invoice_number,
+        },
+        ['message'],
+      ),
+    },
+    async prepare(args) {
+      const customers: any[] = await get('/customers');
+      let draft: SmsDraft, about: string;
+      if (args.message === 'emi_receipt') {
+        const { payment, plan, payments } = await findPaidInstallment(args);
+        const customer = customers.find((c) => c.id === plan.customer_id);
+        draft = installmentMessage(plan, payments, payment, customer);
+        about = `EMI ${payment.payment_number} receipt (${rupees(payment.amount)})`;
+      } else if (args.message === 'invoice') {
+        const found = await findInvoice(args);
+        if (!('invoice' in found)) return fail('More than one bill matches. Ask the user which bill number.');
+        draft = documentMessage(found.invoice, customers);
+        about = `bill ${found.invoice.number} (${rupees(found.invoice.total)})`;
+      } else if (args.message === 'khata_balance') {
+        const accounts: any[] = await get('/shop/credit-accounts');
+        const account =
+          accounts.find((a) => a.id === args.customer_id) || fail('Use find_customer to get customer_id.');
+        const customer = customers.find((c) => c.id === account.id);
+        draft = accountMessage({ ...account, mobile: account.mobile || customer?.mobile });
+        about = `khata balance ${rupees(account.balance)}`;
+      } else return fail('message must be emi_receipt, invoice or khata_balance.');
+      let ready: SmsDraft;
+      try {
+        ready = await prepareSms(draft);
+      } catch (error) {
+        return fail(errorMessage(error));
+      }
+      const ending = String(ready.phone || '').slice(-4);
+      return {
+        amount: 0,
+        summary: `SMS to ${ready.customer_name || 'customer'} (mobile ending ${ending}): ${about}`,
+        async execute() {
+          await api.post('/sms/messages', ready);
+          window.dispatchEvent(new Event('shopsuite-sms-updated'));
+          return { sms_queued: true, to: ready.customer_name, mobile_ending: ending };
+        },
+      };
     },
   },
   {
@@ -436,9 +600,11 @@ export const tools: Tool[] = [
       let taxable = 0,
         tax = 0;
       for (const line of lines) {
-        const base = round((line.quantity * line.rate) / (1 + line.gst_rate / 100));
+        // Catalogue prices include GST: the line total is the price, GST is the remainder.
+        const lineTotal = round(line.quantity * line.rate);
+        const base = round(lineTotal / (1 + line.gst_rate / 100));
         taxable += base;
-        tax += round((base * line.gst_rate) / 100);
+        tax += round(lineTotal - base);
       }
       const total = round(taxable + tax);
       const received =
@@ -474,6 +640,7 @@ export const tools: Tool[] = [
           ).data;
           return {
             saved: true,
+            invoice_id: invoice.id,
             invoice_number: invoice.number,
             customer: invoice.customer_name || 'Walk-in',
             total: money(invoice.total),
@@ -487,16 +654,40 @@ export const tools: Tool[] = [
   {
     declaration: {
       name: 'mark_installment_paid',
-      description: 'Mark one installment (EMI) as received. Get payment_id from installments_due or customer_account.',
-      parameters: object(
-        { payment_id: text('Installment payment id'), mode: choice('Payment mode', ['Cash', 'UPI', 'Mandate']) },
-        ['payment_id'],
-      ),
+      description:
+        "Mark an installment (EMI) as received. Easiest: give customer_id from find_customer and it marks that customer's next due installment. Or give payment_id from installments_due / customer_account.",
+      parameters: object({
+        customer_id: text('id from find_customer: marks their next due installment'),
+        product: text('Only if the customer has more than one plan: the product of the plan being paid'),
+        payment_id: text('Exact installment payment id, if known'),
+        mode: choice('Payment mode', ['Cash', 'UPI', 'Mandate']),
+      }),
     },
     async prepare(args) {
       const paymentMode = mode(args.mode) || fail('Payment mode must be Cash, UPI or Mandate.');
       const [payments, emis] = (await Promise.all([get('/payments'), get('/emis')])) as any[][];
-      const payment = payments.find((p) => p.id === args.payment_id) || fail('Installment not found.');
+      let payment: any;
+      if (args.payment_id) payment = payments.find((p) => p.id === args.payment_id) || fail('Installment not found.');
+      else if (args.customer_id) {
+        let plans = emis.filter(
+          (e) =>
+            e.customer_id === args.customer_id && payments.some((p) => p.emi_id === e.id && p.status === 'Remaining'),
+        );
+        if (!plans.length) fail('This customer has no installment due.');
+        if (plans.length > 1 && args.product) {
+          const narrowed = search(plans, String(args.product), (e) => String(e.product_name || ''));
+          if (narrowed.length) plans = narrowed;
+        }
+        if (plans.length > 1)
+          fail(
+            `This customer has ${plans.length} installment plans: ${plans.map((e) => e.product_name).join(', ')}. Ask which product the payment is for, then call again with product.`,
+          );
+        payment = payments
+          .filter((p) => p.emi_id === plans[0].id && p.status === 'Remaining')
+          .sort(
+            (a, b) => day(a.payment_date).localeCompare(day(b.payment_date)) || a.payment_number - b.payment_number,
+          )[0];
+      } else fail('Say whose installment it is: call find_customer first and pass customer_id.');
       if (payment.status !== 'Remaining') fail('This installment is already marked paid.');
       const plan = emis.find((e) => e.id === payment.emi_id);
       const who = plan ? `${plan.customer_name}, ${plan.product_name}` : 'installment plan';
@@ -511,6 +702,7 @@ export const tools: Tool[] = [
           });
           return {
             saved: true,
+            payment_id: payment.id,
             customer: plan?.customer_name,
             installment: payment.payment_number,
             amount: money(payment.amount),
