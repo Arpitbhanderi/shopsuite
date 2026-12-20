@@ -965,7 +965,9 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
               <Empty>Loading records…</Empty>
             ) : (
               <div className="shop-table-wrap">
-                <table className="shop-table">
+                <table
+                  className={`shop-table ${mode === 'inventory' ? 'phone-products' : mode === 'credit' ? 'phone-khata' : 'phone-docs'}`}
+                >
                   <thead>
                     {mode === 'inventory' ? (
                       <tr>

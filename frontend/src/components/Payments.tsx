@@ -312,7 +312,7 @@ const Payments: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No payments found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="ui-table w-full text-sm">
+              <table className="ui-table phone-payments w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>
                     {[

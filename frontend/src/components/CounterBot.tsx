@@ -27,6 +27,8 @@ interface Line {
 }
 
 const POSITION_KEY = 'shopsuite-counter-bot-position';
+/** Opens the Counter Bot panel from anywhere (the phone + sheet uses it). */
+export const OPEN_BOT_EVENT = 'shopsuite-open-bot';
 const SIZE = 64,
   EDGE = 12;
 const VOICE_LANGUAGES: { id: VoiceLanguage; name: string; sample: string }[] = [
@@ -314,6 +316,12 @@ export default function CounterBot() {
     log = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null);
   const alive = useRef(true);
+  // On phones the floating bubble is hidden (it covered row menus); the + sheet opens the bot instead.
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_BOT_EVENT, show);
+    return () => window.removeEventListener(OPEN_BOT_EVENT, show);
+  }, []);
 
   const addLine = (line: Omit<Line, 'id'>) =>
     setLines((current) => [...current.slice(-60), { ...line, id: nextId.current++ }]);

@@ -179,7 +179,7 @@ const Customers: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No customers found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="ui-table w-full">
+              <table className="ui-table phone-customers w-full">
                 <thead className="bg-gray-50 border-b">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-700">Name</th>

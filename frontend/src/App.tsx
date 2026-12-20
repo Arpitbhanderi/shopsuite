@@ -221,6 +221,7 @@ const App: React.FC = () => {
         <button aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
           <Menu size={22} />
         </button>
+        <img className="mobile-brand" src="/brand-icon.png" alt="" width={28} height={28} />
         <strong>{shopName}</strong>
         <span className={connected ? 'shop-online' : 'shop-offline'}>{connected ? 'Connected' : 'Offline'}</span>
         <button aria-label="Find" onClick={openFind}>

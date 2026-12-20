@@ -638,7 +638,7 @@ const EMIs: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No installment plans found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="ui-table w-full text-sm">
+              <table className="ui-table phone-plans w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>
                     {[
@@ -769,6 +769,7 @@ const EMIs: React.FC = () => {
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex gap-2">
                             <button
+                              aria-label="Edit installment plan"
                               disabled={!canManage || !!emi.invoice_id}
                               onClick={() => openEdit(emi)}
                               className="text-blue-600 hover:text-blue-800"
