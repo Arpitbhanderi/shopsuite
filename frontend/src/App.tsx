@@ -25,12 +25,19 @@ import VisitsPage from './features/visits/VisitsPage';
 import CollectionHub from './features/collections/CollectionHub';
 import { ErrorBoundary, Toaster } from './ui';
 import MobileBar, { useTableLabels } from './features/mobile/MobileBar';
+import AreaBar from './features/shell/AreaBar';
+import { useShopName } from './services/shopName';
+import { openFind } from './features/shell/CommandPalette';
+import SalesInsights from './features/insights/SalesInsights';
+import EmiInsights from './features/insights/EmiInsights';
+import { Menu, Search } from 'lucide-react';
 
 const App: React.FC = () => {
   const { currentPage } = useUIStore();
   useHashRoute();
   useTableLabels();
   const { staff } = useAccess();
+  const { name: shopName } = useShopName();
   const lastRevision = useRef<number | null>(null);
   const pendingRefresh = useRef(false);
   const [view, setView] = useState(0),
@@ -177,9 +184,12 @@ const App: React.FC = () => {
       case 'repairs':
         return <RepairJobs />;
       case 'emi-reports':
-        return <CollectionHub tab="reports" />;
+        return <CollectionHub tab="reports" bare />;
       case 'emi-dashboard':
-        return <CollectionHub tab="dashboard" />;
+      case 'emi-insights':
+        return <EmiInsights />;
+      case 'insights':
+        return <SalesInsights />;
       case 'sms':
         return <SmsMessages />;
       case 'pdf-links':
@@ -187,15 +197,15 @@ const App: React.FC = () => {
       case 'customers':
         return <Customers />;
       case 'emis':
-        return <CollectionHub tab="plans" />;
+        return <CollectionHub tab="plans" bare />;
       case 'payments':
-        return <CollectionHub tab="payments" />;
+        return <CollectionHub tab="payments" bare />;
       case 'collections':
-        return <CollectionHub />;
+        return <CollectionHub bare />;
       case 'visits':
         return <VisitsPage />;
       case 'emi-history':
-        return <CollectionHub tab="history" />;
+        return <CollectionHub tab="history" bare />;
       case 'reports':
         return <SalesReports />;
       case 'settings':
@@ -206,13 +216,16 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className={`shop-app flex h-screen bg-gray-100 ${menu ? 'menu-open' : ''}`}>
+    <div className={`shop-app ${menu ? 'menu-open' : ''}`}>
       <header className="mobile-header">
-        <button aria-label="Open navigation" onClick={() => setMenu((v) => !v)}>
-          ☰
+        <button aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+          <Menu size={22} />
         </button>
-        <strong>ShopSuite</strong>
-        <span>{connected ? 'Connected' : 'Disconnected'}</span>
+        <strong>{shopName}</strong>
+        <span className={connected ? 'shop-online' : 'shop-offline'}>{connected ? 'Connected' : 'Offline'}</span>
+        <button aria-label="Find" onClick={openFind}>
+          <Search size={20} />
+        </button>
       </header>
       {menu && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMenu(false)} />}
       <Navigation />
@@ -222,6 +235,7 @@ const App: React.FC = () => {
       <CounterBot />
       <AutomationRunner />
       <div className="shop-content">
+        <AreaBar />
         {!connected && (
           <div role="status" className="connection-banner">
             Shop connection unavailable. Keep this window open; reconnect before saving. Your sign-in is retained.
@@ -238,7 +252,7 @@ const App: React.FC = () => {
           </ErrorBoundary>
         </RefreshContext.Provider>
         <Toaster />
-        <MobileBar onMore={() => setMenu(true)} />
+        <MobileBar onMore={() => setMenu(true)} menuOpen={menu} />
       </div>
     </div>
   );

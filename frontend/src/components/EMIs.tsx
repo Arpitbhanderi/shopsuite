@@ -350,12 +350,15 @@ const EMIs: React.FC = () => {
           );
         })()}
       <div className="p-8">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-4xl font-bold text-gray-900">Installment plans</h1>
+        <div className="shop-page-header">
+          <div>
+            <h1>Installment plans</h1>
+            <p>Every plan with its schedule, AutoPay state and what is still owed.</p>
+          </div>
           <button
             disabled={!canManage}
             onClick={openCreate}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center space-x-2 hover:bg-blue-700"
+            className="shop-primary"
           >
             <Plus size={20} />
             <span>New plan</span>
@@ -613,7 +616,7 @@ const EMIs: React.FC = () => {
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                className="shop-primary"
               >
                 {saving ? 'Saving...' : editingId ? 'Update plan' : 'Create plan'}
               </button>

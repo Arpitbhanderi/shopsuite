@@ -8,10 +8,10 @@ import { useUIStore, type EntityKind, type PageId } from '../store/index';
 //   #/billing?open=invoice:ID       a page with a record drawer open
 //   #/invoices/ID  #/customers/ID  #/plans/ID  #/serials/SN  #/products/ID   shortcuts
 
-const PAGES: PageId[] = [
+export const PAGES: PageId[] = [
   'activity', 'warranty', 'pdf-links', 'sms', 'cashbook', 'suppliers', 'reminders', 'backups', 'dashboard', 'credit',
   'purchases', 'repairs', 'emi-reports', 'emi-dashboard', 'emi-history', 'billing', 'estimates', 'inventory',
-  'customers', 'emis', 'payments', 'reports', 'settings', 'collections', 'visits',
+  'customers', 'emis', 'payments', 'reports', 'settings', 'collections', 'visits', 'insights', 'emi-insights',
 ];
 const KINDS: EntityKind[] = ['customer', 'invoice', 'plan', 'serial', 'product'];
 /** Short addresses for one record, and the page shown behind its drawer. */

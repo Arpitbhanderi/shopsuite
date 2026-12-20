@@ -75,8 +75,11 @@ const Customers: React.FC = () => {
   return (
     <div className="flex-1 overflow-auto">
       <div className="p-8">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-4xl font-bold text-gray-900">Customers</h1>
+        <div className="shop-page-header">
+          <div>
+            <h1>Customers</h1>
+            <p>Names, numbers and addresses. Open a customer to see their bills, khata and installment plans.</p>
+          </div>
           <button
             disabled={readOnly}
             onClick={() => {
@@ -84,7 +87,7 @@ const Customers: React.FC = () => {
               setEditingId(null);
               setFormData({});
             }}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center space-x-2 hover:bg-blue-700"
+            className="shop-primary"
           >
             <Plus size={20} />
             <span>Add Customer</span>
@@ -138,7 +141,7 @@ const Customers: React.FC = () => {
             <div className="flex space-x-3 mt-4">
               <button
                 onClick={handleAddCustomer}
-                className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700"
+                className="shop-primary"
               >
                 {editingId ? 'Update' : 'Create'}
               </button>

@@ -6,6 +6,19 @@ export default {
   theme: {
     extend: {
       colors: {
+        // The older screens use Tailwind's blue for actions; it now writes in ledger ink (ui/theme.css).
+        blue: {
+          50: '#f1f3fb',
+          100: '#e7eaf7',
+          200: '#cdd3ef',
+          300: '#a9b3e2',
+          400: '#7884cc',
+          500: '#4352b4',
+          600: '#2b3a9e',
+          700: '#222f85',
+          800: '#1c276c',
+          900: '#18215a',
+        },
         primary: {
           50: '#f0f9ff',
           500: '#0ea5e9',

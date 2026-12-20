@@ -4,41 +4,41 @@
 .idash-grid .shop-card{margin-bottom:0}
 .idash-wide{grid-column:1/-1}
 .idash-panel .shop-toolbar{padding:14px 20px}
-.idash-panel .shop-toolbar small{color:#64748b;font-size:12px}
-.idash-note{padding:0 20px 16px;color:#64748b;font-size:12px;line-height:1.5}
+.idash-panel .shop-toolbar small{color:#636b78;font-size:12px}
+.idash-note{padding:0 20px 16px;color:#636b78;font-size:12px;line-height:1.5}
 .idash-bad{color:#b91c1c}.idash-good{color:#15803d}
-.idash-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:#64748b}
+.idash-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:#636b78}
 .idash-legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-left:10px}
-.c-done{background:#2563eb}.c-late{background:#dc2626}.c-sched{background:#bfd2f8}
+.c-done{background:#2b3a9e}.c-late{background:#dc2626}.c-sched{background:#bfd2f8}
 .idash-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;height:220px;padding:20px 20px 4px}
 .idash-bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
-.idash-bar-value{font-size:10px;color:#64748b;margin-bottom:4px;white-space:nowrap;overflow:hidden;max-width:100%}
+.idash-bar-value{font-size:10px;color:#636b78;margin-bottom:4px;white-space:nowrap;overflow:hidden;max-width:100%}
 .idash-bar-stack{width:100%;max-width:44px;display:flex;flex-direction:column;border-radius:5px 5px 0 0;overflow:hidden;min-height:0;flex:none}
 .idash-bar-stack b{display:block;min-height:2px}
-.idash-bar-label{font-size:12px;color:#64748b;margin-top:6px}
+.idash-bar-label{font-size:12px;color:#636b78;margin-top:6px}
 .idash-bar.is-current .idash-bar-label{color:#1e3a8a;font-weight:700}
 .idash-profit{padding:18px 20px 4px}
-.idash-profit>div>small{color:#64748b;font-size:12px;display:block}
+.idash-profit>div>small{color:#636b78;font-size:12px;display:block}
 .idash-profit>div>strong{font-size:26px;font-weight:700;letter-spacing:-.025em}
 .idash-meter{height:8px;border-radius:99px;background:#e8eef7;margin:12px 0 14px;overflow:hidden}
 .idash-meter i{display:block;height:100%;background:#16a34a;border-radius:99px}
 .idash-profit dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin-bottom:12px}
-.idash-profit dt,.idash-plans dt{font-size:12px;color:#64748b}
+.idash-profit dt,.idash-plans dt{font-size:12px;color:#636b78}
 .idash-profit dd{font-weight:650;font-size:15px}
 .idash-profit .idash-note{padding:0 0 14px}
 .idash-list{list-style:none;margin:0;padding:0 0 6px}
-.idash-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 20px;border-top:1px solid #edf1f6;align-items:center}
+.idash-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 20px;border-top:1px solid #e7eae2;align-items:center}
 .idash-list li:first-child{border-top:0}
 .idash-list strong{display:block;font-size:13px}
-.idash-list small{display:block;color:#64748b;font-size:12px;margin-top:2px}
+.idash-list small{display:block;color:#636b78;font-size:12px;margin-top:2px}
 .idash-right{text-align:right;flex:none}
-.idash-empty{color:#64748b;font-size:13px;justify-content:center!important}
+.idash-empty{color:#636b78;font-size:13px;justify-content:center!important}
 .idash-aging{padding:14px 20px 6px;display:grid;gap:10px}
 .idash-aging>div{display:grid;grid-template-columns:78px 1fr auto 24px;gap:10px;align-items:center;font-size:12px}
-.idash-aging span{color:#64748b}.idash-aging small{color:#94a3b8;text-align:right}
+.idash-aging span{color:#636b78}.idash-aging small{color:#94a3b8;text-align:right}
 .idash-track{height:8px;background:#f1f5f9;border-radius:99px;overflow:hidden}
 .idash-track i{display:block;height:100%;background:#dc2626;border-radius:99px}
-.idash-sub{font-size:12px;font-weight:650;color:#64748b;padding:14px 20px 4px;text-transform:uppercase;letter-spacing:.04em}
+.idash-sub{font-size:12px;font-weight:650;color:#636b78;padding:14px 20px 4px;text-transform:uppercase;letter-spacing:.04em}
 .idash-plans{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;padding:18px 20px}
 .idash-plans dd{font-size:24px;font-weight:700}
 @media(max-width:900px){.idash-grid{grid-template-columns:1fr}}
