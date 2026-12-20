@@ -8,6 +8,8 @@ export type ScanKind = 'purchase_bill' | 'delivery_challan' | 'payment_receipt' 
 export interface ScannedItem {
   description: string;
   brand: string;
+  /** The supplier's item / product / part code for this line (becomes the product's item code). */
+  item_code: string;
   model_number: string;
   hsn_code: string;
   quantity: number;
@@ -76,7 +78,12 @@ const SCHEMA = {
         properties: {
           description: str('Item name as written, e.g. "LED TV 43 inch Smart"'),
           brand: str('Brand if known, e.g. Samsung, LG, Havells'),
-          model_number: str('Model number / code, e.g. UA43DUE70BKLXL'),
+          item_code: str(
+            'The item / product / part code for this line from an "Item Code", "Product Code", "Part No.", "Code" or "Cat. No." column, e.g. HVL-SF-1200. Not the HSN code and not the line number. Empty if none.',
+          ),
+          model_number: str(
+            'Model number of the product, e.g. UA43DUE70BKLXL. Often printed inside the item name ("Samsung 43 inch UA43DUE70BKLXL"): copy it from there too, and keep it in the description as well. Empty if none.',
+          ),
           hsn_code: str('HSN / SAC code if printed'),
           quantity: num('Quantity'),
           unit: str('Unit if printed: Nos, Pcs, Box, Mtr, Roll, Set'),
@@ -124,6 +131,7 @@ Rules:
 - Never invent values. If something is not on the paper or you cannot read it, leave it empty (or 0) and mention it in "unclear".
 - The supplier is the business that issued the paper (letterhead / "From" / seller), never the buyer "ShopSuite".
 - Copy model numbers and serial numbers character by character. Do not "correct" them. Keep each unit's serial as its own entry.
+- For every goods line, fill item_code when the paper has a code column, and model_number whenever a model is printed, even inside the item name. These codes are how the shop finds the product in stock.
 - Quantities and rates are numbers only, without ₹ or commas.
 - Read every column: a "Disc. %" or "Disc" column is a discount, not GST. GST usually appears as CGST/SGST/IGST rows or in the HSN tax summary table.
 - If the paper only acknowledges money paid by the shop and lists no goods, it is a payment_receipt; put the paid amount in bill_total and amount_paid.`;
@@ -163,6 +171,12 @@ export async function preparePhoto(file: File): Promise<{ base64: string; mimeTy
 const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const n = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const s = (value: unknown) => String(value ?? '').trim();
+/** A code column that only repeats the HSN code, or holds a bare line number, is not an item code. */
+const itemCode = (value: unknown, hsn: unknown) => {
+  const code = s(value);
+  if (!code || /^\d{1,3}$/.test(code)) return '';
+  return code.replace(/\s/g, '') === s(hsn).replace(/\s/g, '') ? '' : code;
+};
 
 export async function scanDocument(
   files: { base64: string; mimeType: string }[],
@@ -222,6 +236,7 @@ export function normalizeScan(raw: any): ScanResult {
         return {
           description: s(item.description),
           brand: s(item.brand),
+          item_code: itemCode(item.item_code, item.hsn_code),
           model_number: s(item.model_number),
           hsn_code: s(item.hsn_code),
           quantity,
