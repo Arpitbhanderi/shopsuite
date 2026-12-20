@@ -38,7 +38,7 @@ const canOpen = (role, page) => {
   if (role === 'technician') return ['repairs', 'customers', 'inventory'].includes(page);
   return ['dashboard', 'billing', 'estimates', 'credit', 'customers', 'payments', 'emis', 'sms', 'pdf-links', 'warranty', 'collections', 'visits'].includes(page);
 };
-const access = (await import('node:fs')).readFileSync('frontend/src/services/access.tsx', 'utf8');
+const access = (await import('node:fs')).readFileSync('frontend/src/services/access.tsx', 'utf8').replace(/\r\n/g, '\n');
 assert.ok(access.includes("['repairs', 'customers', 'inventory']") && access.includes("'collections',\n    'visits',"), 'role rules above match access.tsx');
 const hubs = (role) => N.visibleHubs((p) => canOpen(role, p)).map((h) => `${h.id}:${h.tabs.map((t) => t.id).join(',')}`);
 assert.deepEqual(hubs('technician'), ['sell:customers', 'stock:products,repairs', 'shop:settings']);
