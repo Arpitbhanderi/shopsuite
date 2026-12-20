@@ -180,7 +180,12 @@ const Payments: React.FC = () => {
   return (
     <div className="flex-1 overflow-auto">
       <div className="p-8">
-        <h1 className="text-4xl font-bold text-gray-900 mb-6">Installment payments</h1>
+        <div className="shop-page-header">
+          <div>
+            <h1>Installment payments</h1>
+            <p>Each installment of every plan, paid or still due. Mark paid, print a receipt or send a reminder.</p>
+          </div>
+        </div>
 
         {error && (
           <p role="alert" className="mb-4 text-red-700">

@@ -34,6 +34,8 @@ interface UIStore {
     | 'emis'
     | 'payments'
     | 'reports'
+    | 'insights'
+    | 'emi-insights'
     | 'settings';
   /** Opens a page; params are page options kept in the address (for example a tab). */
   setCurrentPage: (page: UIStore['currentPage'], params?: Record<string, string>) => void;

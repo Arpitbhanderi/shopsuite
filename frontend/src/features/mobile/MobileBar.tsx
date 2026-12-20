@@ -1,29 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Boxes, CalendarPlus, Home, IndianRupee, Menu, Plus, Receipt, ScanLine, Users, Wrench, X } from 'lucide-react';
+import { BarChart3, Boxes, CalendarPlus, Home, IndianRupee, Menu, Plus, Receipt, ScanLine, Search, Settings, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useUIStore, type PageId } from '../../store/index';
+import { locate, visibleHubs, type Hub } from '../../app/navigation';
+import { openFind } from '../shell/CommandPalette';
 import { canOpen, useAccess } from '../../services/access';
 import { PlanVisitDialog } from '../visits/VisitList';
 
 // Phone navigation: a bottom bar with the four most used places, a raised "+"
 // for one-tap actions, and More for the full menu. Hidden on wider screens (ui.css).
 
-const HUB: string[] = ['collections', 'emis', 'payments', 'emi-history', 'emi-reports', 'emi-dashboard', 'visits'];
-interface Tab {
-  page: PageId;
-  label: string;
-  icon: LucideIcon;
-  active?: string[];
-}
-const TABS: Tab[] = [
-  { page: 'dashboard', label: 'Today', icon: Home },
-  { page: 'billing', label: 'Billing', icon: Receipt, active: ['billing', 'estimates', 'credit'] },
-  { page: 'collections', label: 'Collect', icon: IndianRupee, active: HUB },
-  { page: 'inventory', label: 'Stock', icon: Boxes, active: ['inventory', 'purchases'] },
-  // Technicians have none of the above; they get repairs and customers.
-  { page: 'repairs', label: 'Repairs', icon: Wrench },
-  { page: 'customers', label: 'Customers', icon: Users },
-];
+// Phone tabs follow the app map: the first areas this person may open, with
+// More for the rest. A technician gets Sell (customers) and Stock & service.
+const ICONS: Record<string, LucideIcon> = { Home, Receipt, IndianRupee, Boxes, BarChart3, Settings };
 
 interface Action {
   id: string;
@@ -35,15 +24,16 @@ interface Action {
 }
 
 export default function MobileBar({ onMore }: { onMore: () => void }) {
-  const { currentPage, setCurrentPage } = useUIStore();
+  const { currentPage, pageParams, setCurrentPage } = useUIStore();
   const { staff } = useAccess();
   const [sheet, setSheet] = useState(false);
   const [visit, setVisit] = useState(false);
   const allowed = (page: string) => !staff || canOpen(staff.role, page);
   useEffect(() => setSheet(false), [currentPage]);
 
-  // Two tabs on each side of "+".
-  const tabs = TABS.filter((t) => allowed(t.page)).slice(0, 4);
+  // Two areas left of "+", one right of it, then More.
+  const tabs = visibleHubs(allowed).slice(0, 3);
+  const here = locate(currentPage, pageParams).hub.id;
   const list: Action[] = [
     {
       id: 'bill',
@@ -52,6 +42,14 @@ export default function MobileBar({ onMore }: { onMore: () => void }) {
       icon: Receipt,
       page: 'billing',
       run: () => setCurrentPage('billing', { new: 'invoice' }),
+    },
+    {
+      id: 'find',
+      label: 'Find',
+      hint: 'Customer, bill, product, serial',
+      icon: Search,
+      page: 'dashboard',
+      run: () => (setSheet(false), openFind()),
     },
     {
       id: 'collect',
@@ -86,20 +84,20 @@ export default function MobileBar({ onMore }: { onMore: () => void }) {
       run: () => setCurrentPage('repairs', { new: 'repair' }),
     },
   ];
-  const actions = list.filter((a) => allowed(a.page));
+  const actions = list.filter((a) => a.id === 'find' || allowed(a.page));
 
-  const tab = (t: Tab) => {
-    const Icon = t.icon;
-    const active = currentPage === t.page || !!t.active?.includes(currentPage);
+  const tab = (hub: Hub) => {
+    const Icon = ICONS[hub.icon] || Home;
+    const first = hub.tabs[0];
     return (
       <button
-        key={t.page}
+        key={hub.id}
         className="ui-mbar-tab"
-        aria-current={active ? 'page' : undefined}
-        onClick={() => setCurrentPage(t.page)}
+        aria-current={here === hub.id ? 'page' : undefined}
+        onClick={() => setCurrentPage(first.page, first.params || {})}
       >
         <Icon size={22} />
-        <span>{t.label}</span>
+        <span>{hub.id === 'stock' ? 'Stock' : hub.label}</span>
       </button>
     );
   };

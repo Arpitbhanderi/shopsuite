@@ -11,110 +11,152 @@ import api from '../services/api';
 import { documentTotals } from '../services/tax';
 import SearchSelect from './SearchSelect';
 import { saveDownload } from '../services/download';
-import InstallmentOverview from './InstallmentOverview';
 import BillScanner from './BillScanner';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { documentAPI, shopAPI } from '../services/api';
 import { Empty, Field, Modal, Stat, errorText, money, today } from './ShopUI';
 import { Notice } from './ShopUI';
 import { useUIStore } from '../store/index';
 import { useAccess, canOpen } from '../services/access';
-import { Receipt, ScanLine } from 'lucide-react';
+import { ChevronRight, Receipt, ScanLine } from 'lucide-react';
+import { dayKey, planStatus } from '../domain/installments';
+import { receivedOn } from '../services/installmentHistory';
 import { useShopData } from '../data/shopData';
 import { findSerialSale, saleWarrantyEnd } from '../domain/serials';
 import { EntityLink } from '../ui';
 
+/** Today: what needs the shopkeeper first, then how the day is going. */
 export function ShopOverview() {
   const [data, setData] = useState<any>(null),
     [error, setError] = useState('');
   const { setCurrentPage } = useUIStore();
   const { staff } = useAccess();
+  const allowed = (page: string) => !staff || canOpen(staff.role, page);
   // Scanning saves a purchase, so it follows the Purchases page's access.
-  const canScan = !staff || canOpen(staff.role, 'purchases');
+  const canScan = allowed('purchases');
   const scan = () => setCurrentPage('purchases', { scan: '1' });
   const refresh = useRefreshKey();
+  const plans = useShopData(['emis', 'payments', 'visits']);
   useEffect(() => {
     shopAPI
       .overview()
       .then((r) => setData(r.data))
       .catch((e) => setError(errorText(e)));
   }, [refresh]);
+  const now = new Date();
+  const todayKey = dayKey(now);
+  const installments = useMemo(() => {
+    const byPlan = new Map<string, any[]>();
+    for (const p of plans.payments) byPlan.set(p.emi_id, [...(byPlan.get(p.emi_id) || []), p]);
+    let overdue = 0,
+      overdueAmount = 0,
+      dueToday = 0,
+      dueTodayAmount = 0,
+      collectedToday = 0;
+    for (const plan of plans.emis) {
+      const status = planStatus(plan, byPlan.get(plan.id) || [], now);
+      if (status.overdue.count) {
+        overdue++;
+        overdueAmount += status.overdue.amount;
+      } else if (status.dueToday.length) {
+        dueToday++;
+        dueTodayAmount += status.dueToday.reduce((n, p) => n + Number(p.amount || 0), 0);
+      }
+    }
+    for (const p of plans.payments)
+      if (p.status === 'Done' && receivedOn(p) === todayKey) collectedToday += Number(p.amount || 0);
+    const visitsToday = plans.visits.filter((v) => v.status === 'Planned' && v.planned_date <= todayKey).length;
+    return { overdue, overdueAmount, dueToday, dueTodayAmount, collectedToday, visitsToday };
+  }, [plans.emis, plans.payments, plans.visits, todayKey]);
+
+  const needs: Array<{ key: string; page: any; params?: Record<string, string>; count: number; title: string; detail: string; tone: 'bad' | 'warn' | 'muted' }> = [];
+  if (allowed('collections') && installments.overdue)
+    needs.push({ key: 'emi-overdue', page: 'collections', count: installments.overdue, title: `${installments.overdue} installment ${installments.overdue === 1 ? 'plan is' : 'plans are'} overdue`, detail: `${money(installments.overdueAmount)} late. Oldest first in Collect.`, tone: 'bad' });
+  if (allowed('collections') && installments.dueToday)
+    needs.push({ key: 'emi-today', page: 'collections', params: { tab: 'today' }, count: installments.dueToday, title: `${installments.dueToday} ${installments.dueToday === 1 ? 'installment is' : 'installments are'} due today`, detail: `${money(installments.dueTodayAmount)} to collect today.`, tone: 'warn' });
+  if (allowed('visits') && installments.visitsToday)
+    needs.push({ key: 'visits', page: 'visits', count: installments.visitsToday, title: `${installments.visitsToday} ${installments.visitsToday === 1 ? 'visit is' : 'visits are'} planned for today or earlier`, detail: 'Record how each one went.', tone: 'warn' });
+  if (data && allowed('credit') && data.overdue.length)
+    needs.push({ key: 'khata', page: 'credit', count: data.overdue.length, title: `${data.overdue.length} ${data.overdue.length === 1 ? 'bill is' : 'bills are'} past the due date`, detail: `${money(data.overdue.reduce((n: number, i: any) => n + Number(i.remaining_amount || 0), 0))} still owed on them.`, tone: 'bad' });
+  if (data && allowed('inventory') && data.low_stock.length)
+    needs.push({ key: 'stock', page: 'inventory', count: data.low_stock.length, title: `${data.low_stock.length} ${data.low_stock.length === 1 ? 'product is' : 'products are'} low on stock`, detail: data.low_stock.slice(0, 3).map((p: any) => p.name).join(', ') + (data.low_stock.length > 3 ? ', and more' : ''), tone: 'warn' });
+  if (data && allowed('repairs') && data.repairs_open)
+    needs.push({ key: 'repairs', page: 'repairs', count: data.repairs_open, title: `${data.repairs_open} repair ${data.repairs_open === 1 ? 'job is' : 'jobs are'} open`, detail: 'Waiting for parts, repair or pickup.', tone: 'muted' });
+
   return (
-    <main className="shop-page">
+    <main className="shop-page today-page">
       <header className="shop-page-header">
         <div>
-          <p className="shop-eyebrow">ShopSuite / Overview</p>
-          <h1>Your shop at a glance</h1>
-          <p>Sales, customer dues and stock — together in one place.</p>
+          <h1>{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <p>What needs you first, then how the day is going.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="shop-actions">
           {canScan && (
             <button className="shop-secondary" onClick={scan}>
-              <ScanLine size={17} /> Scan bill / challan
+              <ScanLine size={17} /> Scan supplier bill
             </button>
           )}
-          <button className="shop-primary" onClick={() => setCurrentPage('billing')}>
-            <Receipt size={17} /> Go to billing
-          </button>
+          {allowed('billing') && (
+            <button className="shop-primary" onClick={() => setCurrentPage('billing', { new: 'invoice' })}>
+              <Receipt size={17} /> New bill
+            </button>
+          )}
         </div>
       </header>
       {error && <div className="shop-notice">{error}</div>}
       {!data ? (
-        <Empty>Loading shop overview…</Empty>
+        <Empty>Loading today…</Empty>
       ) : (
         <>
-          <div className="shop-stats">
-            <Stat label="Today's sales" value={money(data.sales_today)} />
-            <Stat label="Outstanding balances" value={money(data.outstanding)} />
-            <Stat label="Stock at cost" value={money(data.stock_value)} />
-            <Stat label="Open repair jobs" value={data.repairs_open} />
-          </div>
-          <div className="shop-shortcuts">
-            {canScan && (
-              <button className="shop-shortcut-scan" onClick={scan}>
-                <strong>
-                  <ScanLine size={18} /> Scan bill / challan
-                </strong>
-                <span>Photo of a supplier bill → stock in →</span>
-              </button>
+          <section className="today-needs" aria-label="Needs you">
+            {needs.length ? (
+              needs.map((n) => (
+                <button key={n.key} className={`today-need ui-${n.tone}`} onClick={() => setCurrentPage(n.page, n.params || {})}>
+                  <span className="today-need-count">{n.count}</span>
+                  <span className="today-need-text">
+                    <strong>{n.title}</strong>
+                    <small>{n.detail}</small>
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              ))
+            ) : (
+              <p className="today-clear">Nothing is waiting on you. No overdue installments or bills, no low stock, no open repairs.</p>
             )}
-            {[
-              ['billing', 'Sales & invoices', 'Bill a sale or collect a payment'],
-              ['estimates', 'Estimates', 'Create and open quotations'],
-              ['credit', 'Credit accounts', 'View customer dues and khata'],
-              ['purchases', 'Purchases & stock in', 'Receive goods from suppliers'],
-            ].map(([id, title, hint]) => (
-              <button key={id} onClick={() => setCurrentPage(id as any)}>
-                <strong>{title}</strong>
-                <span>{hint} →</span>
-              </button>
-            ))}
+          </section>
+          <div className="shop-stats">
+            <Stat label="Sold today" value={money(data.sales_today)} hint={`${money(data.collected_today || 0)} paid on today's bills`} />
+            {allowed('collections') && <Stat label="Installments collected today" value={money(installments.collectedToday)} />}
+            <Stat label="Owed to the shop" value={money(data.outstanding)} hint="Bills and khata, not installments" />
+            {allowed('inventory') && <Stat label="Stock at cost" value={money(data.stock_value)} />}
           </div>
-          <InstallmentOverview />
           <section className="shop-card">
             <div className="shop-toolbar">
-              <h2>Recent sales</h2>
-              <button onClick={() => setCurrentPage('billing')}>View all invoices →</button>
+              <h2>Latest bills</h2>
+              <button onClick={() => setCurrentPage('billing')}>All bills</button>
             </div>
             <table className="shop-table">
               <thead>
                 <tr>
-                  <th>Invoice</th>
+                  <th>Bill</th>
                   <th>Customer</th>
-                  <th>Total</th>
-                  <th>Balance</th>
+                  <th className="num">Total</th>
+                  <th className="num">Still due</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {data.recent_invoices.map((i: any) => (
                   <tr key={i.id}>
                     <td>
-                      <strong>{i.number}</strong>
+                      <EntityLink kind="invoice" id={i.id}>
+                        {i.number}
+                      </EntityLink>
                       <small>{i.issue_date}</small>
                     </td>
                     <td>{i.customer_name || 'Walk-in customer'}</td>
-                    <td>{money(i.total)}</td>
-                    <td>{money(i.remaining_amount)}</td>
+                    <td className="num">{money(i.total)}</td>
+                    <td className="num">{Number(i.remaining_amount) > 0 ? money(i.remaining_amount) : 'Paid'}</td>
                     <td>
                       <ActionMenu label={i.number}>
                         <CustomerMessageActions
@@ -127,28 +169,30 @@ export function ShopOverview() {
                 ))}
               </tbody>
             </table>
-            {!data.recent_invoices.length && <Empty>No sales yet. Start with Sales & invoices.</Empty>}
+            {!data.recent_invoices.length && <Empty>No bills yet. Press New bill to make the first one.</Empty>}
           </section>
           <div className="shop-two-col">
             <section className="shop-card">
               <div className="shop-toolbar">
-                <h2>Low stock · {data.low_stock.length}</h2>
-                <button onClick={() => setCurrentPage('inventory')}>Open stock →</button>
+                <h2>Low on stock</h2>
+                <button onClick={() => setCurrentPage('inventory')}>All products</button>
               </div>
               {data.low_stock.slice(0, 6).map((p: any) => (
                 <div className="shop-history" key={p.id}>
-                  <span>{p.name}</span>
+                  <EntityLink kind="product" id={p.id}>
+                    {p.name}
+                  </EntityLink>
                   <span className="shop-badge warning">
-                    {p.stock} {p.unit || 'Nos'}
+                    {p.stock} {p.unit || 'Nos'} left
                   </span>
                 </div>
               ))}
-              {!data.low_stock.length && <Empty>No low-stock alerts.</Empty>}
+              {!data.low_stock.length && <Empty>Every product is above its low-stock level.</Empty>}
             </section>
             <section className="shop-card">
               <div className="shop-toolbar">
-                <h2>Overdue credit · {data.overdue.length}</h2>
-                <button onClick={() => setCurrentPage('credit')}>Open khata →</button>
+                <h2>Bills past due</h2>
+                <button onClick={() => setCurrentPage('credit')}>Open khata</button>
               </div>
               {data.overdue.slice(0, 6).map((i: any) => (
                 <div className="shop-history" key={i.id}>
@@ -159,14 +203,14 @@ export function ShopOverview() {
                     <small>
                       <EntityLink kind="invoice" id={i.id}>
                         {i.number}
-                      </EntityLink>{' '}
-                      · Due {i.due_date}
+                      </EntityLink>
+                      , due {i.due_date}
                     </small>
                   </span>
                   <strong>{money(i.remaining_amount)}</strong>
                 </div>
               ))}
-              {!data.overdue.length && <Empty>No overdue credit bills.</Empty>}
+              {!data.overdue.length && <Empty>No bill is past its due date.</Empty>}
             </section>
           </div>
         </>

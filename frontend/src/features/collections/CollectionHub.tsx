@@ -44,6 +44,18 @@ const LABEL: Record<HubTab, string> = {
   reports: 'Reports',
   dashboard: 'Dashboard',
 };
+const QUEUE_TITLE: Partial<Record<HubTab, string>> = {
+  overdue: 'Overdue installments',
+  today: 'Installments due today',
+  upcoming: 'Installments coming up',
+  promises: 'Promises to pay',
+};
+const QUEUE_HINT: Partial<Record<HubTab, string>> = {
+  overdue: 'Oldest first. Collect, record a visit or send a reminder from each card.',
+  today: 'Plans with an installment due today and nothing older unpaid.',
+  upcoming: 'The next installment of each plan, soonest first.',
+  promises: 'Customers who promised a payment date on their last visit.',
+};
 /** Old page ids open the matching hub tab, so existing links keep working. */
 export const LEGACY_TAB: Record<string, HubTab> = {
   emis: 'plans',
@@ -61,7 +73,8 @@ interface Row {
   target?: Payment;
 }
 
-export default function CollectionHub({ tab: forced }: { tab?: HubTab }) {
+/** bare: the app's area bar shows the tabs, so the hub shows only its content. */
+export default function CollectionHub({ tab: forced, bare = false }: { tab?: HubTab; bare?: boolean }) {
   const params = useUIStore((s) => s.pageParams);
   const setCurrentPage = useUIStore((s) => s.setCurrentPage);
   const { staff } = useAccess();
@@ -77,17 +90,21 @@ export default function CollectionHub({ tab: forced }: { tab?: HubTab }) {
 
   return (
     <div className="ui-hub">
-      <div className="ui-hub-head">
-        <h1>Collections</h1>
+      {bare ? (
         <TestAutoPayNotice />
-        <div className="ui-tabs" role="tablist" aria-label="Collections">
-          {(Object.keys(LABEL) as HubTab[]).filter(allowed).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => go(t)}>
-              {LABEL[t]}
-            </button>
-          ))}
+      ) : (
+        <div className="ui-hub-head">
+          <h1>Collections</h1>
+          <TestAutoPayNotice />
+          <div className="ui-tabs" role="tablist" aria-label="Collections">
+            {(Object.keys(LABEL) as HubTab[]).filter(allowed).map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => go(t)}>
+                {LABEL[t]}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       {legacy ? (
         tab === 'plans' ? (
           <EMIs />
@@ -167,20 +184,26 @@ function Queues({ tab }: { tab: HubTab }) {
 
   return (
     <main className="shop-page">
+      <header className="shop-page-header">
+        <div>
+          <h1>{QUEUE_TITLE[tab] || 'Collections'}</h1>
+          <p>{QUEUE_HINT[tab] || ''}</p>
+        </div>
+      </header>
       <div className="ui-figures mb-4">
         <Figure
-          label="Overdue"
-          value={`${money(sum(overdue, (r) => r.status.overdue.amount))} · ${overdue.length}`}
+          label={`Overdue, ${overdue.length} ${overdue.length === 1 ? 'plan' : 'plans'}`}
+          value={money(sum(overdue, (r) => r.status.overdue.amount))}
           tone="bad"
         />
         <Figure
-          label="Due today"
-          value={`${money(sum(dueToday, (r) => r.status.dueToday.reduce((s, p) => s + Number(p.amount), 0)))} · ${dueToday.length}`}
+          label={`Due today, ${dueToday.length} ${dueToday.length === 1 ? 'plan' : 'plans'}`}
+          value={money(sum(dueToday, (r) => r.status.dueToday.reduce((s, p) => s + Number(p.amount), 0)))}
           tone="warn"
         />
         <Figure
-          label={`Next ${days} days`}
-          value={`${money(sum(upcoming, (r) => Number(r.target?.amount || 0)))} · ${upcoming.length}`}
+          label={`Next ${days} days, ${upcoming.length} ${upcoming.length === 1 ? 'plan' : 'plans'}`}
+          value={money(sum(upcoming, (r) => Number(r.target?.amount || 0)))}
         />
         <Figure label="Collected today" value={money(collectedToday)} tone="good" />
       </div>

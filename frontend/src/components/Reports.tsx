@@ -177,14 +177,17 @@ const Reports: React.FC = () => {
   return (
     <div className="flex-1 overflow-auto">
       <div className="p-8">
-        <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6">
-          <h1 className="text-4xl font-bold text-gray-900">Installment reports</h1>
-          <div className="flex gap-2">
+        <div className="shop-page-header">
+          <div>
+            <h1>Installment exports</h1>
+            <p>Due lists and defaulters, and CSV files of customers, plans and payments for your records. Charts and trends are in Insights, Installments.</p>
+          </div>
+          <div className="shop-actions">
             {(['customers', 'emis', 'payments'] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => handleExport(t)}
-                className="bg-green-600 text-white px-3 py-2 rounded-lg flex items-center gap-1.5 hover:bg-green-700 text-sm capitalize"
+                className="shop-secondary capitalize"
               >
                 <Download size={16} />
                 {t} CSV
@@ -254,7 +257,7 @@ const Reports: React.FC = () => {
             {tab === 'due' && (
               <div className="bg-white rounded-lg shadow overflow-hidden">
                 {duePayments.length === 0 ? (
-                  <p className="p-6 text-center text-gray-500">No due payments 🎉</p>
+                  <p className="p-6 text-center text-gray-500">Nothing is due.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="ui-table w-full text-sm">
@@ -297,7 +300,7 @@ const Reports: React.FC = () => {
             {tab === 'defaulters' && (
               <div className="bg-white rounded-lg shadow overflow-hidden">
                 {defaulters.length === 0 ? (
-                  <p className="p-6 text-center text-gray-500">No defaulters — everyone is on time 🎉</p>
+                  <p className="p-6 text-center text-gray-500">No defaulters. Everyone is on time.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="ui-table w-full text-sm">
@@ -361,7 +364,7 @@ const Reports: React.FC = () => {
                 <div className="bg-white rounded-lg shadow p-6">
                   <h3 className="text-lg font-bold mb-4">Top Outstanding by Customer</h3>
                   {topOutstanding.length === 0 ? (
-                    <p className="text-gray-500 text-sm">Nothing outstanding 🎉</p>
+                    <p className="text-gray-500 text-sm">Nothing outstanding.</p>
                   ) : (
                     <div className="space-y-4">
                       {topOutstanding.map((c) => (
