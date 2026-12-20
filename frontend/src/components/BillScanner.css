@@ -11,14 +11,14 @@
 .scan-total { margin: 8px 0; }
 .scan-kind { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0 14px; }
 .scan-kind label { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--shop-border, #d0d5dd); border-radius: 10px; padding: 10px; cursor: pointer; }
-.scan-kind label.active { border-color: var(--shop-accent, #2563eb); box-shadow: 0 0 0 2px color-mix(in srgb, var(--shop-accent, #2563eb) 25%, transparent); }
+.scan-kind label.active { border-color: var(--shop-accent, #2b3a9e); box-shadow: 0 0 0 2px color-mix(in srgb, var(--shop-accent, #2b3a9e) 25%, transparent); }
 .scan-kind input { position: absolute; opacity: 0; pointer-events: none; }
 .scan-kind small { opacity: 0.75; }
 .scan-lines { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
 .scan-line { border: 1px solid var(--shop-border, #d0d5dd); border-radius: 12px; padding: 12px; }
 .scan-line header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
 .scan-line header button { background: none; border: 0; cursor: pointer; }
-.scan-new { background: color-mix(in srgb, var(--shop-accent, #2563eb) 6%, transparent); border-radius: 8px; padding: 8px; margin: 8px 0; }
+.scan-new { background: color-mix(in srgb, var(--shop-accent, #2b3a9e) 6%, transparent); border-radius: 8px; padding: 8px; margin: 8px 0; }
 .scan-matched { color: #067647; font-size: 13px; align-self: end; }
 .scan-suggest { align-self: end; font-size: 13px; }
 .scan-bad { outline: 2px solid #d92d20; }

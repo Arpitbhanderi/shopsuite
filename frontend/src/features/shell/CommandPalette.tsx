@@ -52,23 +52,50 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     const hubLabel = (id: string) => HUBS.find((h) => h.id === id)?.label || '';
     const pages = ALL_TABS.filter((t) => allowed(t.page));
     const out: Result[] = [];
-    const rankedPages = q ? smartRank(pages, q, (t) => `${t.label} ${hubLabel(t.hub)} ${t.hint} ${t.keywords || ''}`) : [];
-    rankedPages.slice(0, q ? PER_GROUP : 0).forEach((t) =>
-      out.push({ key: `page:${t.id}`, group: 'Go to', icon: LayoutGrid, title: t.label === hubLabel(t.hub) ? t.label : `${hubLabel(t.hub)}: ${t.label}`, detail: t.hint, run: go(t.page, t.params) }),
-    );
+    const rankedPages = q
+      ? smartRank(pages, q, (t) => `${t.label} ${hubLabel(t.hub)} ${t.hint} ${t.keywords || ''}`)
+      : [];
+    rankedPages
+      .slice(0, q ? PER_GROUP : 0)
+      .forEach((t) =>
+        out.push({
+          key: `page:${t.id}`,
+          group: 'Go to',
+          icon: LayoutGrid,
+          title: t.label === hubLabel(t.hub) ? t.label : `${hubLabel(t.hub)}: ${t.label}`,
+          detail: t.hint,
+          run: go(t.page, t.params),
+        }),
+      );
     if (!q) {
       // With nothing typed, offer the everyday places.
       ['bills', 'overdue', 'khata', 'products', 'sales-insights', 'emi-insights']
         .map((id) => pages.find((t) => t.id === id))
         .filter(Boolean)
-        .forEach((t) => out.push({ key: `page:${t!.id}`, group: 'Go to', icon: LayoutGrid, title: `${hubLabel(t!.hub)}: ${t!.label}`, detail: t!.hint, run: go(t!.page, t!.params) }));
+        .forEach((t) =>
+          out.push({
+            key: `page:${t!.id}`,
+            group: 'Go to',
+            icon: LayoutGrid,
+            title: `${hubLabel(t!.hub)}: ${t!.label}`,
+            detail: t!.hint,
+            run: go(t!.page, t!.params),
+          }),
+        );
       return out;
     }
     if (allowed('customers'))
       smartRank(customers, q, (c) => `${c.name} ${c.mobile || ''} ${c.city || ''} ${c.address || ''}`)
         .slice(0, PER_GROUP)
         .forEach((c) =>
-          out.push({ key: `customer:${c.id}`, group: 'Customers', icon: User, title: c.name, detail: [c.mobile, c.city].filter(Boolean).join(', '), run: open('customer', c.id) }),
+          out.push({
+            key: `customer:${c.id}`,
+            group: 'Customers',
+            icon: User,
+            title: c.name,
+            detail: [c.mobile, c.city].filter(Boolean).join(', '),
+            run: open('customer', c.id),
+          }),
         );
     if (allowed('billing'))
       smartRank(
@@ -118,7 +145,14 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           }),
         );
     if (allowed('warranty') && /^[a-z0-9-]{5,}$/i.test(q) && /\d/.test(q))
-      out.push({ key: `serial:${q}`, group: 'Serial numbers', icon: ScanLine, title: `Look up serial ${q.toUpperCase()}`, detail: 'Who bought it and when the warranty ends', run: open('serial', q.toUpperCase()) });
+      out.push({
+        key: `serial:${q}`,
+        group: 'Serial numbers',
+        icon: ScanLine,
+        title: `Look up serial ${q.toUpperCase()}`,
+        detail: 'Who bought it and when the warranty ends',
+        run: open('serial', q.toUpperCase()),
+      });
     return out;
   }, [query, customers, invoices, products, emis, staff]);
 
@@ -192,7 +226,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         </ul>
         {query.trim() && !results.length && (
           <p className="shop-find-empty">
-            {loading ? 'Loading records…' : `Nothing matches "${query.trim()}". Try a mobile number, a bill number like INV-0012, or part of a product name.`}
+            {loading
+              ? 'Loading records…'
+              : `Nothing matches "${query.trim()}". Try a mobile number, a bill number like INV-0012, or part of a product name.`}
           </p>
         )}
         <p className="shop-find-help">

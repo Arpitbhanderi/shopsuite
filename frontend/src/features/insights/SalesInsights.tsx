@@ -13,7 +13,18 @@ import {
   type PeriodKey,
 } from '../../domain/analytics';
 import { EmptyState, EntityLink, Skeleton } from '../../ui';
-import { Amount, Change, Columns, LedgerFigure, LedgerStrip, Panel, ShareRows, percent, rupees, shortRupees } from './Charts';
+import {
+  Amount,
+  Change,
+  Columns,
+  LedgerFigure,
+  LedgerStrip,
+  Panel,
+  ShareRows,
+  percent,
+  rupees,
+  shortRupees,
+} from './Charts';
 
 // Sales insights: how much was sold, what it earned, what sold and what did not,
 // for a chosen period and against the period before it.
@@ -54,7 +65,12 @@ export function PeriodPicker({ period, choose }: ReturnType<typeof usePeriod>) {
     <div className="ins-periods">
       <div className="ui-segment" role="group" aria-label="Period">
         {PRESETS.map(([key, label]) => (
-          <button key={key} aria-pressed={period.key === key} aria-selected={period.key === key} onClick={() => choose(key)}>
+          <button
+            key={key}
+            aria-pressed={period.key === key}
+            aria-selected={period.key === key}
+            onClick={() => choose(key)}
+          >
             {label}
           </button>
         ))}
@@ -88,7 +104,10 @@ export default function SalesInsights() {
   const { period } = picker;
   const before = previousPeriod(period);
   const now = useMemo(() => salesAnalytics(invoices, products, period), [invoices, products, period.from, period.to]);
-  const then = useMemo(() => (before ? salesAnalytics(invoices, products, before) : null), [invoices, products, before?.from, before?.to]);
+  const then = useMemo(
+    () => (before ? salesAnalytics(invoices, products, before) : null),
+    [invoices, products, before?.from, before?.to],
+  );
   const months = useMemo(() => monthlySales(invoices, new Date(), 12), [invoices]);
   const slow = useMemo(() => slowStock(invoices, products, 90), [invoices, products]);
   const [productView, setProductView] = useState<'revenue' | 'profit'>('revenue');
@@ -116,34 +135,55 @@ export default function SalesInsights() {
           <h1>Sales</h1>
           <p>
             {period.label}
-            {before ? `, compared with the ${against}` : ''}. Net of returns. Old EMI-generated bills are left out, as in the GST report.
+            {before ? `, compared with the ${against}` : ''}. Net of returns. Old EMI-generated bills are left out, as
+            in the GST report.
           </p>
         </div>
       </header>
       <PeriodPicker key={`${period.from}:${period.to}`} {...picker} />
-      {error && <p role="alert" className="ui-alert">{error}</p>}
+      {error && (
+        <p role="alert" className="ui-alert">
+          {error}
+        </p>
+      )}
 
       {!now.bills && !now.sales ? (
-        <EmptyState title="No sales in this period">Pick a longer period, or make a bill in Sell to see it here.</EmptyState>
+        <EmptyState title="No sales in this period">
+          Pick a longer period, or make a bill in Sell to see it here.
+        </EmptyState>
       ) : (
         <>
           <LedgerStrip label="Key figures">
-            <LedgerFigure label="Net sales" note={<Change value={change(now.sales, then?.sales || 0)} against={against} />}>
+            <LedgerFigure
+              label="Net sales"
+              note={<Change value={change(now.sales, then?.sales || 0)} against={against} />}
+            >
               <Amount value={now.sales} total />
             </LedgerFigure>
             <LedgerFigure label="Bills" note={<Change value={change(now.bills, then?.bills || 0)} against={against} />}>
               {now.bills}
             </LedgerFigure>
-            <LedgerFigure label="Average bill" note={<Change value={change(now.averageBill, then?.averageBill || 0)} against={against} />}>
+            <LedgerFigure
+              label="Average bill"
+              note={<Change value={change(now.averageBill, then?.averageBill || 0)} against={against} />}
+            >
               <Amount value={now.averageBill} />
             </LedgerFigure>
             <LedgerFigure
               label="Gross profit"
-              note={<small className="ins-change">{now.margin === null ? 'No purchase costs recorded' : `${percent(now.margin, 1)} margin`}</small>}
+              note={
+                <small className="ins-change">
+                  {now.margin === null ? 'No purchase costs recorded' : `${percent(now.margin, 1)} margin`}
+                </small>
+              }
             >
               <Amount value={now.profit} />
             </LedgerFigure>
-            <LedgerFigure label="Still due on these bills" tone={now.due > 0 ? 'bad' : undefined} note={<small className="ins-change">{rupees(now.collected)} received</small>}>
+            <LedgerFigure
+              label="Still due on these bills"
+              tone={now.due > 0 ? 'bad' : undefined}
+              note={<small className="ins-change">{rupees(now.collected)} received</small>}
+            >
               <Amount value={now.due} />
             </LedgerFigure>
           </LedgerStrip>
@@ -151,8 +191,9 @@ export default function SalesInsights() {
           {now.costCoverage < 0.999 && now.revenue > 0 && (
             <p className="ui-alert">
               <span>
-                {now.missingCost} {now.missingCost === 1 ? 'item line has' : 'item lines have'} no purchase cost, so profit covers {percent(now.costCoverage)} of
-                sales. Add the cost price in Stock &amp; service, Products, and new bills will carry it.
+                {now.missingCost} {now.missingCost === 1 ? 'item line has' : 'item lines have'} no purchase cost, so
+                profit covers {percent(now.costCoverage)} of sales. Add the cost price in Stock &amp; service, Products,
+                and new bills will carry it.
               </span>
             </p>
           )}
@@ -166,7 +207,12 @@ export default function SalesInsights() {
               >
                 <Columns
                   name="Net sales by day"
-                  data={now.days.map((d) => ({ key: d.date, label: dayLabel(d.date), value: d.sales, title: `${dayLabel(d.date)}: ${rupees(d.sales)}, ${d.bills} bills` }))}
+                  data={now.days.map((d) => ({
+                    key: d.date,
+                    label: dayLabel(d.date),
+                    value: d.sales,
+                    title: `${dayLabel(d.date)}: ${rupees(d.sales)}, ${d.bills} bills`,
+                  }))}
                 />
               </Panel>
             )}
@@ -179,11 +225,21 @@ export default function SalesInsights() {
                 name="Net sales and gross profit by month"
                 valueLabel="Net sales"
                 pairLabel="Gross profit"
-                data={months.map((m) => ({ key: m.key, label: m.label, value: m.sales, pair: Math.max(0, m.profit), emphasis: m.current, title: `${m.label} ${m.year}: ${rupees(m.sales)} sales, ${rupees(m.profit)} profit, ${m.bills} bills` }))}
+                data={months.map((m) => ({
+                  key: m.key,
+                  label: m.label,
+                  value: m.sales,
+                  pair: Math.max(0, m.profit),
+                  emphasis: m.current,
+                  title: `${m.label} ${m.year}: ${rupees(m.sales)} sales, ${rupees(m.profit)} profit, ${m.bills} bills`,
+                }))}
               />
             </Panel>
 
-            <Panel title={now.categories[0] ? `${now.categories[0].label} brings in the most` : 'Categories'} detail="Revenue before GST, with the margin where costs are known.">
+            <Panel
+              title={now.categories[0] ? `${now.categories[0].label} brings in the most` : 'Categories'}
+              detail="Revenue before GST, with the margin where costs are known."
+            >
               <ShareRows
                 empty="No items sold in this period."
                 rows={now.categories.slice(0, 8).map((c) => ({
@@ -191,28 +247,51 @@ export default function SalesInsights() {
                   label: c.label,
                   value: c.revenue,
                   share: c.share,
-                  note: c.margin === null ? 'Margin not known' : `${percent(c.margin, 1)} margin, ${rupees(c.profit)} profit`,
+                  note:
+                    c.margin === null
+                      ? 'Margin not known'
+                      : `${percent(c.margin, 1)} margin, ${rupees(c.profit)} profit`,
                 }))}
               />
             </Panel>
 
-            <Panel title={bestType ? `${bestType.label}: ${percent(bestType.share)} of sales` : 'How customers paid'} detail="Net sales by how the bill was settled.">
+            <Panel
+              title={bestType ? `${bestType.label}: ${percent(bestType.share)} of sales` : 'How customers paid'}
+              detail="Net sales by how the bill was settled."
+            >
               <ShareRows
                 empty="No sales in this period."
-                rows={now.saleTypes.map((t) => ({ key: t.key, label: `${t.label} (${t.bills})`, value: t.sales, share: t.share }))}
+                rows={now.saleTypes.map((t) => ({
+                  key: t.key,
+                  label: `${t.label} (${t.bills})`,
+                  value: t.sales,
+                  share: t.share,
+                }))}
               />
             </Panel>
 
             <Panel
               wide
               title="Top products"
-              detail={productView === 'profit' ? 'Ranked by gross profit. Products without a cost price are ranked by their full revenue.' : 'Ranked by revenue before GST.'}
+              detail={
+                productView === 'profit'
+                  ? 'Ranked by gross profit. Products without a cost price are ranked by their full revenue.'
+                  : 'Ranked by revenue before GST.'
+              }
               action={
                 <div className="ui-segment" role="group" aria-label="Rank products by">
-                  <button aria-pressed={productView === 'revenue'} aria-selected={productView === 'revenue'} onClick={() => setProductView('revenue')}>
+                  <button
+                    aria-pressed={productView === 'revenue'}
+                    aria-selected={productView === 'revenue'}
+                    onClick={() => setProductView('revenue')}
+                  >
                     Revenue
                   </button>
-                  <button aria-pressed={productView === 'profit'} aria-selected={productView === 'profit'} onClick={() => setProductView('profit')}>
+                  <button
+                    aria-pressed={productView === 'profit'}
+                    aria-selected={productView === 'profit'}
+                    onClick={() => setProductView('profit')}
+                  >
                     Profit
                   </button>
                 </div>
@@ -233,7 +312,9 @@ export default function SalesInsights() {
                     {topProducts.map((p) => (
                       <tr key={p.key}>
                         <td>
-                          {p.key.startsWith('text:') ? p.label : (
+                          {p.key.startsWith('text:') ? (
+                            p.label
+                          ) : (
                             <EntityLink kind="product" id={p.key}>
                               {p.label}
                             </EntityLink>
@@ -253,11 +334,22 @@ export default function SalesInsights() {
             <Panel title="Brands" detail="Revenue before GST by the brand on the product.">
               <ShareRows
                 empty="No catalogue items sold in this period."
-                rows={now.brands.slice(0, 8).map((b) => ({ key: b.key, label: b.label, value: b.revenue, share: b.share, note: b.margin === null ? undefined : `${percent(b.margin, 1)} margin` }))}
+                rows={now.brands
+                  .slice(0, 8)
+                  .map((b) => ({
+                    key: b.key,
+                    label: b.label,
+                    value: b.revenue,
+                    share: b.share,
+                    note: b.margin === null ? undefined : `${percent(b.margin, 1)} margin`,
+                  }))}
               />
             </Panel>
 
-            <Panel title="Best customers" detail="Named customers by net sales in this period. Walk-in sales are not listed.">
+            <Panel
+              title="Best customers"
+              detail="Named customers by net sales in this period. Walk-in sales are not listed."
+            >
               {now.customers.length ? (
                 <ol className="ins-list">
                   {now.customers.slice(0, 8).map((c) => (
@@ -266,7 +358,10 @@ export default function SalesInsights() {
                         {c.name}
                       </EntityLink>
                       <span>
-                        {rupees(c.sales)} <small>{c.bills} {c.bills === 1 ? 'bill' : 'bills'}</small>
+                        {rupees(c.sales)}{' '}
+                        <small>
+                          {c.bills} {c.bills === 1 ? 'bill' : 'bills'}
+                        </small>
                       </span>
                     </li>
                   ))}
@@ -277,11 +372,19 @@ export default function SalesInsights() {
             </Panel>
 
             {days >= 7 && (
-              <Panel title={busiest?.average ? `${busiest.day} is the busiest day` : 'Weekdays'} detail="Average net sales on the days of each weekday that had at least one bill.">
+              <Panel
+                title={busiest?.average ? `${busiest.day} is the busiest day` : 'Weekdays'}
+                detail="Average net sales on the days of each weekday that had at least one bill."
+              >
                 <Columns
                   name="Average sales by weekday"
                   height={120}
-                  data={now.weekdays.map((w) => ({ key: w.day, label: w.day.slice(0, 3), value: w.average, title: `${w.day}: ${rupees(w.average)} on an average day, ${w.bills} bills in all` }))}
+                  data={now.weekdays.map((w) => ({
+                    key: w.day,
+                    label: w.day.slice(0, 3),
+                    value: w.average,
+                    title: `${w.day}: ${rupees(w.average)} on an average day, ${w.bills} bills in all`,
+                  }))}
                 />
               </Panel>
             )}
@@ -290,8 +393,9 @@ export default function SalesInsights() {
               <p className="ins-sentence">
                 {now.returns.count ? (
                   <>
-                    {now.returns.count} {now.returns.count === 1 ? 'bill was' : 'bills were'} returned in part or in full, {percent(now.returns.rate, 1)} of what was billed.
-                    The bill-by-bill list is in GST &amp; bills.
+                    {now.returns.count} {now.returns.count === 1 ? 'bill was' : 'bills were'} returned in part or in
+                    full, {percent(now.returns.rate, 1)} of what was billed. The bill-by-bill list is in GST &amp;
+                    bills.
                   </>
                 ) : (
                   'No returns on bills from this period.'
@@ -301,7 +405,11 @@ export default function SalesInsights() {
 
             <Panel
               wide
-              title={slow.length ? `${shortRupees(slowValue)} is sitting in stock that has not sold for 90 days` : 'Everything in stock sold in the last 90 days'}
+              title={
+                slow.length
+                  ? `${shortRupees(slowValue)} is sitting in stock that has not sold for 90 days`
+                  : 'Everything in stock sold in the last 90 days'
+              }
               detail="Products with stock and no sale in the last 90 days, by money tied up at purchase cost. This does not depend on the period above."
             >
               {slow.length ? (
@@ -333,7 +441,9 @@ export default function SalesInsights() {
                       ))}
                     </tbody>
                   </table>
-                  {slow.length > 12 && <p className="ins-empty">{slow.length - 12} more idle products are not shown.</p>}
+                  {slow.length > 12 && (
+                    <p className="ins-empty">{slow.length - 12} more idle products are not shown.</p>
+                  )}
                 </div>
               ) : (
                 <p className="ins-empty">Nothing is idle.</p>

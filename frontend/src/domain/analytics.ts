@@ -114,7 +114,8 @@ export function previousPeriod(p: Period): Period | null {
   return { key: 'custom', from: addDays(to, -(days - 1)), to, label: `previous ${days} days` };
 }
 
-const inPeriod = (day: string, p: { from: string; to: string }) => !!day && (!p.from || day >= p.from) && (!p.to || day <= p.to);
+const inPeriod = (day: string, p: { from: string; to: string }) =>
+  !!day && (!p.from || day >= p.from) && (!p.to || day <= p.to);
 
 /** Change from before to now, as a fraction (0.12 = 12% up). Null when there is nothing to compare with. */
 export const change = (now: number, before: number) => (before > 0 ? (now - before) / before : null);
@@ -161,8 +162,26 @@ export function salesAnalytics(invoices: Invoice[], products: Product[], period:
     product: new Map<string, Group & { missing: number; costed: number }>(),
     brand: new Map<string, Group & { missing: number; costed: number }>(),
   };
-  const add = (map: (typeof groups)['category'], key: string, label: string, revenue: number, cost: number, quantity: number, costed: boolean) => {
-    const g = map.get(key) || { key, label, revenue: 0, cost: 0, quantity: 0, sales: 0, bills: 0, missing: 0, costed: 0 };
+  const add = (
+    map: (typeof groups)['category'],
+    key: string,
+    label: string,
+    revenue: number,
+    cost: number,
+    quantity: number,
+    costed: boolean,
+  ) => {
+    const g = map.get(key) || {
+      key,
+      label,
+      revenue: 0,
+      cost: 0,
+      quantity: 0,
+      sales: 0,
+      bills: 0,
+      missing: 0,
+      costed: 0,
+    };
     g.revenue += revenue;
     g.cost += cost;
     g.quantity += quantity;
@@ -213,7 +232,12 @@ export function salesAnalytics(invoices: Invoice[], products: Product[], period:
     t.bills += fullyReturned ? 0 : 1;
     byType.set(type, t);
     if (inv.customer_id) {
-      const c = byCustomer.get(inv.customer_id) || { id: inv.customer_id, name: inv.customer_name || 'Customer', sales: 0, bills: 0 };
+      const c = byCustomer.get(inv.customer_id) || {
+        id: inv.customer_id,
+        name: inv.customer_name || 'Customer',
+        sales: 0,
+        bills: 0,
+      };
       c.sales += net;
       c.bills += fullyReturned ? 0 : 1;
       byCustomer.set(inv.customer_id, c);
@@ -256,7 +280,7 @@ export function salesAnalytics(invoices: Invoice[], products: Product[], period:
         sales: 0,
         bills: 0,
         profit: round(g.revenue - g.cost),
-        margin: g.costed ? (g.revenue > 0 ? round((g.revenue - g.cost) / g.revenue * 10000) / 10000 : 0) : null,
+        margin: g.costed ? (g.revenue > 0 ? round(((g.revenue - g.cost) / g.revenue) * 10000) / 10000 : 0) : null,
         share: share(g.revenue, revenue),
         missingCost: g.missing,
       }))
@@ -294,7 +318,12 @@ export function salesAnalytics(invoices: Invoice[], products: Product[], period:
     returns: { count: returnCount, amount: round(returned), rate: share(returned, sales + returned) },
     days,
     saleTypes: Object.keys(SALE_TYPES)
-      .map((key) => ({ key, label: SALE_TYPES[key], sales: round(byType.get(key)?.sales || 0), bills: byType.get(key)?.bills || 0 }))
+      .map((key) => ({
+        key,
+        label: SALE_TYPES[key],
+        sales: round(byType.get(key)?.sales || 0),
+        bills: byType.get(key)?.bills || 0,
+      }))
       .map((t) => ({ ...t, share: share(t.sales, sales) })),
     weekdays: weekday.map((w, i) => ({
       day: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i],
@@ -306,9 +335,7 @@ export function salesAnalytics(invoices: Invoice[], products: Product[], period:
     categories: finish(groups.category),
     brands: finish(groups.brand),
     products: finish(groups.product),
-    customers: [...byCustomer.values()]
-      .map((c) => ({ ...c, sales: round(c.sales) }))
-      .sort((a, b) => b.sales - a.sales),
+    customers: [...byCustomer.values()].map((c) => ({ ...c, sales: round(c.sales) })).sort((a, b) => b.sales - a.sales),
   };
 }
 
@@ -317,7 +344,15 @@ export function monthlySales(invoices: Invoice[], now = new Date(), count = 12) 
   const months = Array.from({ length: count }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - (count - 1) + i, 1);
     const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-    return { key, label: d.toLocaleDateString('en-IN', { month: 'short' }), year: d.getFullYear(), sales: 0, profit: 0, bills: 0, current: i === count - 1 };
+    return {
+      key,
+      label: d.toLocaleDateString('en-IN', { month: 'short' }),
+      year: d.getFullYear(),
+      sales: 0,
+      profit: 0,
+      bills: 0,
+      current: i === count - 1,
+    };
   });
   const index = new Map(months.map((m, i) => [m.key, i]));
   for (const inv of salesInvoices(invoices)) {
@@ -420,7 +455,13 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
       const d = lateBy(p, today);
       return d >= b.min && d <= b.max;
     });
-    return { ...b, max: b.max === Infinity ? null : b.max, count: list.length, amount: sum(list), share: share(sum(list), sum(overdue)) };
+    return {
+      ...b,
+      max: b.max === Infinity ? null : b.max,
+      count: list.length,
+      amount: sum(list),
+      share: share(sum(list), sum(overdue)),
+    };
   });
 
   // Plans at risk: two or more installments overdue, or one more than 60 days late, and not already marked defaulted.
@@ -439,13 +480,25 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
     });
   }
   risk.sort((a, b) => b.overdueAmount - a.overdueAmount || b.oldestDays - a.oldestDays);
-  const atRisk = risk.filter((r) => r.plan.subscription_status !== 'Defaulted' && (r.overdueCount >= 2 || r.oldestDays > 60));
+  const atRisk = risk.filter(
+    (r) => r.plan.subscription_status !== 'Defaulted' && (r.overdueCount >= 2 || r.oldestDays > 60),
+  );
 
   // Overdue by customer
-  const byCustomer = new Map<string, { id: string; name: string; amount: number; count: number; oldestDays: number; plans: number }>();
+  const byCustomer = new Map<
+    string,
+    { id: string; name: string; amount: number; count: number; oldestDays: number; plans: number }
+  >();
   for (const r of risk) {
     const id = r.plan.customer_id;
-    const c = byCustomer.get(id) || { id, name: r.plan.customer_name || 'Customer', amount: 0, count: 0, oldestDays: 0, plans: 0 };
+    const c = byCustomer.get(id) || {
+      id,
+      name: r.plan.customer_name || 'Customer',
+      amount: 0,
+      count: 0,
+      oldestDays: 0,
+      plans: 0,
+    };
     c.amount = round(c.amount + r.overdueAmount);
     c.count += r.overdueCount;
     c.plans += 1;
@@ -472,7 +525,14 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
   // The last 12 months: what was scheduled (by due date) and what came in (by the day it was received).
   const months = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
-    return { key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, label: d.toLocaleDateString('en-IN', { month: 'short' }), due: 0, collected: 0, paidOfDue: 0, current: i === 11 };
+    return {
+      key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`,
+      label: d.toLocaleDateString('en-IN', { month: 'short' }),
+      due: 0,
+      collected: 0,
+      paidOfDue: 0,
+      current: i === 11,
+    };
   });
   const monthIndex = new Map(months.map((m, i) => [m.key, i]));
   for (const p of live) {
@@ -490,7 +550,8 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
 
   // The next 12 weeks of dues, starting today, split by who collects.
   const autopayPlan = (plan?: EMI) =>
-    !!plan?.razorpay?.subscription_id && ['created', 'authenticated', 'active', 'pending', 'halted', 'paused'].includes(plan.razorpay.status || '');
+    !!plan?.razorpay?.subscription_id &&
+    ['created', 'authenticated', 'active', 'pending', 'halted', 'paused'].includes(plan.razorpay.status || '');
   const weeks = Array.from({ length: 12 }, (_, i) => {
     const from = addDays(today, i * 7);
     return { from, to: addDays(from, 6), amount: 0, count: 0, autopay: 0 };
@@ -505,10 +566,12 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
     if (autopayPlan(planById.get(p.emi_id))) weeks[i].autopay += num(p.amount);
   }
   const within = (days: number) =>
-    sum(unpaid.filter((p) => {
-      const d = dueDay(p);
-      return d >= today && d <= addDays(today, days - 1);
-    }));
+    sum(
+      unpaid.filter((p) => {
+        const d = dueDay(p);
+        return d >= today && d <= addDays(today, days - 1);
+      }),
+    );
 
   // How installments are paid (all paid installments, and this month).
   const modeOf = (p: Payment) => {
@@ -545,7 +608,8 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
   }
 
   // Late fees
-  const fee = (s: string) => round(live.filter((p) => p.late_fee_status === s).reduce((n, p) => n + num(p.late_fee), 0));
+  const fee = (s: string) =>
+    round(live.filter((p) => p.late_fee_status === s).reduce((n, p) => n + num(p.late_fee), 0));
 
   // Promises to pay recorded on visits: kept when the customer paid an installment of any of their plans
   // between the visit and the promised date.
@@ -597,7 +661,12 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
 
   return {
     today,
-    plans: { total: emis.length, ongoing: ongoing.length, completed: status('Completed').length, defaulted: defaulted.length },
+    plans: {
+      total: emis.length,
+      ongoing: ongoing.length,
+      completed: status('Completed').length,
+      defaulted: defaulted.length,
+    },
     book: {
       downPayments,
       collectedInstallments,
@@ -632,7 +701,13 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
       collected: sum(collectedThisMonth),
       stillToCome: sum(dueRestOfMonth),
     },
-    months: months.map((m) => ({ ...m, due: round(m.due), collected: round(m.collected), paidOfDue: round(m.paidOfDue), efficiency: m.due > 0 ? m.paidOfDue / m.due : null })),
+    months: months.map((m) => ({
+      ...m,
+      due: round(m.due),
+      collected: round(m.collected),
+      paidOfDue: round(m.paidOfDue),
+      efficiency: m.due > 0 ? m.paidOfDue / m.due : null,
+    })),
     forecast: {
       weeks: weeks.map((w) => ({ ...w, amount: round(w.amount), autopay: round(w.autopay) })),
       next7: within(7),
@@ -640,7 +715,9 @@ export function emiAnalytics(emis: EMI[], payments: Payment[], visits: CustomerV
       next90: within(90),
       dueToday: sum(unpaid.filter((p) => dueDay(p) === today)),
     },
-    modes: [...modes.values()].map((m) => ({ ...m, amount: round(m.amount), share: share(m.amount, collectedInstallments) })).sort((a, b) => b.amount - a.amount),
+    modes: [...modes.values()]
+      .map((m) => ({ ...m, amount: round(m.amount), share: share(m.amount, collectedInstallments) }))
+      .sort((a, b) => b.amount - a.amount),
     timeliness: {
       measured: timed,
       onTimeRate: timed ? onTime / timed : null,

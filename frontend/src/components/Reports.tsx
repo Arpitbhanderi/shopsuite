@@ -356,8 +356,8 @@ const Reports: React.FC = () => {
                       <YAxis tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
                       <Tooltip formatter={(value) => formatCurrency(value as number)} />
                       <Legend />
-                      <Bar dataKey="collected" fill="#10b981" name="Collected" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="pending" fill="#ef4444" name="Pending" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="collected" fill="#1e6b3e" name="Collected" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="pending" fill="#c98a1d" name="Pending" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

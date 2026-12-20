@@ -38,7 +38,8 @@ export default function EmiInsights() {
         <div>
           <h1>Installments</h1>
           <p>
-            As of {today}. {a.plans.ongoing} running {a.plans.ongoing === 1 ? 'plan' : 'plans'}, {a.plans.completed} completed, {a.plans.defaulted} marked defaulted.
+            As of {today}. {a.plans.ongoing} running {a.plans.ongoing === 1 ? 'plan' : 'plans'}, {a.plans.completed}{' '}
+            completed, {a.plans.defaulted} marked defaulted.
           </p>
         </div>
         <div className="shop-actions">
@@ -47,34 +48,64 @@ export default function EmiInsights() {
           </button>
         </div>
       </header>
-      {error && <p role="alert" className="ui-alert">{error}</p>}
+      {error && (
+        <p role="alert" className="ui-alert">
+          {error}
+        </p>
+      )}
 
       {!emis.length ? (
-        <EmptyState title="No installment plans yet">Sell on shop installments from a bill, or add a plan in Collect, Plans.</EmptyState>
+        <EmptyState title="No installment plans yet">
+          Sell on shop installments from a bill, or add a plan in Collect, Plans.
+        </EmptyState>
       ) : (
         <>
           <LedgerStrip label="Key figures">
-            <LedgerFigure label="Still to collect" note={<small className="ins-change">{percent(a.book.progress)} of all installments paid</small>}>
+            <LedgerFigure
+              label="Still to collect"
+              note={<small className="ins-change">{percent(a.book.progress)} of all installments paid</small>}
+            >
               <Amount value={a.book.outstanding} total />
             </LedgerFigure>
             <LedgerFigure
               label="Overdue"
               tone={a.overdue.amount > 0 ? 'bad' : undefined}
-              note={<small className="ins-change">{a.overdue.count} installments, {a.overdue.customers} {a.overdue.customers === 1 ? 'customer' : 'customers'}</small>}
+              note={
+                <small className="ins-change">
+                  {a.overdue.count} installments, {a.overdue.customers}{' '}
+                  {a.overdue.customers === 1 ? 'customer' : 'customers'}
+                </small>
+              }
             >
               <Amount value={a.overdue.amount} />
             </LedgerFigure>
-            <LedgerFigure label="Collected this month" note={<small className="ins-change">{rupees(a.month.stillToCome)} more due by month end</small>}>
+            <LedgerFigure
+              label="Collected this month"
+              note={<small className="ins-change">{rupees(a.month.stillToCome)} more due by month end</small>}
+            >
               <Amount value={a.month.collected} />
             </LedgerFigure>
             <LedgerFigure
               label="Paid on time this month"
               tone={a.month.efficiency !== null && a.month.efficiency < 0.7 ? 'warn' : undefined}
-              note={<small className="ins-change">{rupees(a.month.paidOfDueSoFar)} of {rupees(a.month.dueSoFar)} due so far</small>}
+              note={
+                <small className="ins-change">
+                  {rupees(a.month.paidOfDueSoFar)} of {rupees(a.month.dueSoFar)} due so far
+                </small>
+              }
             >
               {percent(a.month.efficiency)}
             </LedgerFigure>
-            <LedgerFigure label="Defaulted" tone={a.defaults.plans ? 'bad' : undefined} note={<small className="ins-change">{a.defaults.plans} {a.defaults.plans === 1 ? 'plan' : 'plans'}, {percent(a.defaults.rate, 1)} of all plans</small>}>
+            <LedgerFigure
+              label="Defaulted"
+              tone={a.defaults.plans ? 'bad' : undefined}
+              note={
+                <small className="ins-change">
+                  {a.defaults.plans} {a.defaults.plans === 1 ? 'plan' : 'plans'}, {percent(a.defaults.rate, 1)} of all
+                  plans
+                </small>
+              }
+            >
               <Amount value={a.defaults.outstanding} />
             </LedgerFigure>
           </LedgerStrip>
@@ -128,12 +159,22 @@ export default function EmiInsights() {
             </Panel>
 
             <Panel
-              title={worstAge ? `${rupees(a.aging.find((b) => b.key === '90+')?.amount || 0)} is more than 90 days late` : 'Nothing is overdue'}
+              title={
+                worstAge
+                  ? `${rupees(a.aging.find((b) => b.key === '90+')?.amount || 0)} is more than 90 days late`
+                  : 'Nothing is overdue'
+              }
               detail={`How long overdue installments have waited. ${percent(a.overdue.shareOfOutstanding)} of what is still owed is already late.`}
             >
               <ShareRows
                 empty="No overdue installments."
-                rows={a.aging.map((b) => ({ key: b.key, label: `${b.label} (${b.count})`, value: b.amount, share: b.share, tone: b.min > 60 ? 'bad' : b.min > 30 ? 'warn' : undefined }))}
+                rows={a.aging.map((b) => ({
+                  key: b.key,
+                  label: `${b.label} (${b.count})`,
+                  value: b.amount,
+                  share: b.share,
+                  tone: b.min > 60 ? 'bad' : b.min > 30 ? 'warn' : undefined,
+                }))}
               />
             </Panel>
 
@@ -161,7 +202,11 @@ export default function EmiInsights() {
 
             <Panel
               wide
-              title={a.atRisk.length ? `${a.atRisk.length} ${a.atRisk.length === 1 ? 'plan needs' : 'plans need'} a visit` : 'No plan is at risk'}
+              title={
+                a.atRisk.length
+                  ? `${a.atRisk.length} ${a.atRisk.length === 1 ? 'plan needs' : 'plans need'} a visit`
+                  : 'No plan is at risk'
+              }
               detail="Plans with two or more installments late, or one more than 60 days late, that are not yet marked defaulted. Largest overdue first."
             >
               {a.atRisk.length ? (
@@ -193,15 +238,27 @@ export default function EmiInsights() {
                       ))}
                     </tbody>
                   </table>
-                  {a.atRisk.length > 15 && <p className="ins-empty">{a.atRisk.length - 15} more are in Collect, Overdue.</p>}
+                  {a.atRisk.length > 15 && (
+                    <p className="ins-empty">{a.atRisk.length - 15} more are in Collect, Overdue.</p>
+                  )}
                 </div>
               ) : (
                 <p className="ins-empty">Every late plan is one installment behind and less than 60 days late.</p>
               )}
             </Panel>
 
-            <Panel title={a.modes[0] ? `${a.modes[0].mode} brings in ${percent(a.modes[0].share)}` : 'How installments are paid'} detail="All paid installments, by how they were paid.">
-              <ShareRows empty="No installments paid yet." rows={a.modes.slice(0, 6).map((m) => ({ key: m.mode, label: `${m.mode} (${m.count})`, value: m.amount, share: m.share }))} />
+            <Panel
+              title={
+                a.modes[0] ? `${a.modes[0].mode} brings in ${percent(a.modes[0].share)}` : 'How installments are paid'
+              }
+              detail="All paid installments, by how they were paid."
+            >
+              <ShareRows
+                empty="No installments paid yet."
+                rows={a.modes
+                  .slice(0, 6)
+                  .map((m) => ({ key: m.mode, label: `${m.mode} (${m.count})`, value: m.amount, share: m.share }))}
+              />
             </Panel>
 
             <Panel title="Paying on time" detail="Paid installments with a received date recorded.">
@@ -235,7 +292,14 @@ export default function EmiInsights() {
               </dl>
             </Panel>
 
-            <Panel title={a.finishing.length ? `${a.finishing.length} ${a.finishing.length === 1 ? 'plan finishes' : 'plans finish'} in the next 60 days` : 'No plan finishes in the next 60 days'} detail="Good customers to offer their next purchase on installments.">
+            <Panel
+              title={
+                a.finishing.length
+                  ? `${a.finishing.length} ${a.finishing.length === 1 ? 'plan finishes' : 'plans finish'} in the next 60 days`
+                  : 'No plan finishes in the next 60 days'
+              }
+              detail="Good customers to offer their next purchase on installments."
+            >
               {a.finishing.length ? (
                 <ol className="ins-list">
                   {a.finishing.slice(0, 8).map((f) => (
@@ -266,7 +330,12 @@ export default function EmiInsights() {
                 height={120}
                 format={shortRupees}
                 valueLabel="Financed"
-                data={a.opened.map((o) => ({ key: o.key, label: o.label, value: o.financed, title: `${o.label}: ${o.count} plans, ${rupees(o.financed)} financed` }))}
+                data={a.opened.map((o) => ({
+                  key: o.key,
+                  label: o.label,
+                  value: o.financed,
+                  title: `${o.label}: ${o.count} plans, ${rupees(o.financed)} financed`,
+                }))}
               />
             </Panel>
           </div>

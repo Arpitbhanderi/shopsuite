@@ -30,14 +30,24 @@ export function Amount({ value, total = false }: { value: number; total?: boolea
 }
 
 /** Change against the previous period, in words a shopkeeper would say. */
-export function Change({ value, goodWhenUp = true, against }: { value: number | null; goodWhenUp?: boolean; against: string }) {
-  if (value === null || !Number.isFinite(value)) return <small className="ins-change">Nothing to compare with in the {against}</small>;
+export function Change({
+  value,
+  goodWhenUp = true,
+  against,
+}: {
+  value: number | null;
+  goodWhenUp?: boolean;
+  against: string;
+}) {
+  if (value === null || !Number.isFinite(value))
+    return <small className="ins-change">Nothing to compare with in the {against}</small>;
   const up = value > 0.0005,
     down = value < -0.0005;
   const tone = !up && !down ? '' : up === goodWhenUp ? 'ui-good' : 'ui-bad';
   return (
     <small className={`ins-change ${tone}`}>
-      {up ? 'Up' : down ? 'Down' : 'Same as'} {up || down ? `${Math.abs(value * 100).toFixed(Math.abs(value) < 0.1 ? 1 : 0)}% on` : ''} the {against}
+      {up ? 'Up' : down ? 'Down' : 'Same as'}{' '}
+      {up || down ? `${Math.abs(value * 100).toFixed(Math.abs(value) < 0.1 ? 1 : 0)}% on` : ''} the {against}
     </small>
   );
 }
@@ -50,7 +60,17 @@ export function LedgerStrip({ children, label }: { children: ReactNode; label: s
     </section>
   );
 }
-export function LedgerFigure({ label, children, note, tone }: { label: string; children: ReactNode; note?: ReactNode; tone?: 'bad' | 'good' | 'warn' }) {
+export function LedgerFigure({
+  label,
+  children,
+  note,
+  tone,
+}: {
+  label: string;
+  children: ReactNode;
+  note?: ReactNode;
+  tone?: 'bad' | 'good' | 'warn';
+}) {
   return (
     <div className={`ins-figure${tone ? ' ui-' + tone : ''}`}>
       <span>{label}</span>
@@ -102,13 +122,19 @@ export function Columns({
     <figure className="ins-columns" data-picture>
       <div className="ins-columns-plot" style={{ height }} aria-hidden="true">
         {data.map((d, i) => (
-          <div key={d.key} className={`ins-col${d.emphasis ? ' is-emphasis' : ''}`} title={d.title || `${d.label}: ${format(d.value)}`}>
+          <div
+            key={d.key}
+            className={`ins-col${d.emphasis ? ' is-emphasis' : ''}`}
+            title={d.title || `${d.label}: ${format(d.value)}`}
+          >
             <div className="ins-col-bars">
               <div className="ins-bar" style={{ height: `${(d.value / max) * 100}%` }}>
                 {(showValues || i === peak) && d.value > 0 && <span className="ins-bar-value">{format(d.value)}</span>}
                 {!!d.part && <i style={{ height: `${d.value ? (d.part / d.value) * 100 : 0}%` }} />}
               </div>
-              {d.pair !== undefined && <div className="ins-bar ins-bar-pair" style={{ height: `${(d.pair / max) * 100}%` }} />}
+              {d.pair !== undefined && (
+                <div className="ins-bar ins-bar-pair" style={{ height: `${(d.pair / max) * 100}%` }} />
+              )}
             </div>
             <span className="ins-col-label">{i % every === 0 || i === data.length - 1 ? d.label : ''}</span>
           </div>
@@ -162,7 +188,14 @@ export function ShareRows({
   format = rupees,
   empty,
 }: {
-  rows: Array<{ key: string; label: ReactNode; value: number; share: number; note?: ReactNode; tone?: 'bad' | 'warn' | 'good' }>;
+  rows: Array<{
+    key: string;
+    label: ReactNode;
+    value: number;
+    share: number;
+    note?: ReactNode;
+    tone?: 'bad' | 'warn' | 'good';
+  }>;
   format?: (v: number) => string;
   empty: string;
 }) {
@@ -188,7 +221,19 @@ export function ShareRows({
 }
 
 /** A titled block on an Insights page. The finding goes in the title. */
-export function Panel({ title, detail, children, action, wide = false }: { title: string; detail?: ReactNode; children: ReactNode; action?: ReactNode; wide?: boolean }) {
+export function Panel({
+  title,
+  detail,
+  children,
+  action,
+  wide = false,
+}: {
+  title: string;
+  detail?: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+  wide?: boolean;
+}) {
   return (
     <section className={`ins-panel${wide ? ' is-wide' : ''}`}>
       <header>
