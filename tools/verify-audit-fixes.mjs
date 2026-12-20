@@ -61,7 +61,7 @@ try {
   assert.ok(html.includes('alt="UPI payment QR code"') && html.includes('data:image/png;base64,'), 'UPI QR printed');
   assert.ok(html.includes('Scan to pay &#8377;1180.00'));
   const { upiLink } = await import('../backend/dist/routes/documents.js');
-  assert.equal(upiLink('shopsuite@okaxis', 'ShopSuite', 1180, bill.number), `upi://pay?pa=shopsuite@okaxis&pn=ShopSuite%20Vision&am=1180.00&cu=INR&tn=Bill%20${bill.number}`);
+  assert.equal(upiLink('shopsuite@okaxis', 'ShopSuite', 1180, bill.number), `upi://pay?pa=shopsuite@okaxis&pn=ShopSuite&am=1180.00&cu=INR&tn=Bill%20${bill.number}`);
   console.log('Invoices print a UPI QR for the exact balance due.');
 
   // Khata payments read only the customer's own records and still allocate correctly.
