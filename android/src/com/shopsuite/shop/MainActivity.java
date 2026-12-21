@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
   @Override public void onCreate(Bundle state){
     super.onCreate(state);
     enterFullScreen();
-    // Zankar Vision magenta, the same as the app's header, so the status bar reads as part of it.
+    // Brand magenta, the same as the app's header, so the status bar reads as part of it.
     getWindow().setStatusBarColor(0xffc21250);
     getWindow().setNavigationBarColor(0xffffffff);
     getWindow().getDecorView().setBackgroundColor(0xffc21250);

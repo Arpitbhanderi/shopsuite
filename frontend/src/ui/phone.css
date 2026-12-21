@@ -1,7 +1,7 @@
 /* ShopSuite on a phone.
    Phones are where the shop mostly works (counter, delivery, collection rounds),
-   so this file gives them their own layout in the Zankar Vision brand from the
-   ZV logo: magenta #C21250 for the bar, actions and the current place, and the
+   so this file gives them their own layout in the brand colours of the
+   logo: magenta #C21250 for the bar, actions and the current place, and the
    logo's magenta gradient once, on the + button. The colour tokens live in
    theme.css so the desktop wears the same brand.
    Everything here sits inside phone media queries; desktop layouts are untouched.
@@ -21,7 +21,7 @@
   }
   body { font-size: 15px; }
 
-  /* ---------- App bar: brand magenta, the ZV logo, the shop's name, Find ---------- */
+  /* ---------- App bar: brand magenta, the logo, the shop's name, Find ---------- */
   .shop-app { padding-top: var(--ph-bar-h); }
   .mobile-header {
     height: var(--ph-bar-h) !important; gap: 10px !important; padding: 0 6px 0 4px !important;

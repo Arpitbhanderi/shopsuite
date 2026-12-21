@@ -4,7 +4,7 @@
    ui.css, so it re-dresses every existing screen through shared classes.
 
    Colour roles (do not use them for decoration):
-     brand     Zankar Vision magenta from the ZV logo: actions, current place,
+     brand     brand magenta from the logo: actions, current place,
                links, the app bar. The tokens keep their old --lg-blue names
                so every older rule follows the brand without a rename.
      due red   overdue, owed, errors
@@ -28,7 +28,7 @@
   --lg-ink: #1b2029;
   --lg-ink-2: #4a5260;
   --lg-ink-3: #636b78;
-  /* Brand: the ZV logo's magenta. 6:1 on white, so it carries text and links too. */
+  /* Brand: the logo's magenta. 6:1 on white, so it carries text and links too. */
   --lg-brand: #c21250;
   --lg-brand-deep: #a10e43;
   --lg-brand-tint: #fce8ef;
@@ -435,7 +435,7 @@ kbd { font: 600 11px/1 var(--lg-font); padding: 3px 5px; border: 1px solid var(-
   .shop-find-close-icon { display: block; }
 }
 
-/* ---------- Brand: Zankar Vision magenta ---------- */
+/* ---------- Brand: magenta ---------- */
 /* The rail's head carries the logo on the brand colour; the current place is marked in brand. */
 .shop-rail-brand { background: var(--lg-brand); color: #fff; padding: 16px 16px 14px; margin-bottom: 6px; }
 .shop-rail-brand img { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .5); }
