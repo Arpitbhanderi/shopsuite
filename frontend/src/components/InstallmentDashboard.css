@@ -9,14 +9,14 @@
 .idash-bad{color:#b91c1c}.idash-good{color:#15803d}
 .idash-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:#636b78}
 .idash-legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-left:10px}
-.c-done{background:#2b3a9e}.c-late{background:#dc2626}.c-sched{background:#bfd2f8}
+.c-done{background:var(--lg-green)}.c-late{background:#dc2626}.c-sched{background:#cfd4ca}
 .idash-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;height:220px;padding:20px 20px 4px}
 .idash-bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
 .idash-bar-value{font-size:10px;color:#636b78;margin-bottom:4px;white-space:nowrap;overflow:hidden;max-width:100%}
 .idash-bar-stack{width:100%;max-width:44px;display:flex;flex-direction:column;border-radius:5px 5px 0 0;overflow:hidden;min-height:0;flex:none}
 .idash-bar-stack b{display:block;min-height:2px}
 .idash-bar-label{font-size:12px;color:#636b78;margin-top:6px}
-.idash-bar.is-current .idash-bar-label{color:#1e3a8a;font-weight:700}
+.idash-bar.is-current .idash-bar-label{color:var(--lg-brand-deep);font-weight:700}
 .idash-profit{padding:18px 20px 4px}
 .idash-profit>div>small{color:#636b78;font-size:12px;display:block}
 .idash-profit>div>strong{font-size:26px;font-weight:700;letter-spacing:-.025em}

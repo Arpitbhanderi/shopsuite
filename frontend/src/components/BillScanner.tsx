@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 // Scan a supplier bill, delivery challan or payment receipt: take photos, let
 // Gemini read them, then review every value before anything is saved.
 // Bills and challans become a normal purchase (stock in, cost prices, serial
@@ -614,7 +615,7 @@ export default function BillScanner({
           {duplicate && (
             <p className="scan-warning">
               <AlertTriangle size={16} /> A purchase from {duplicate.supplier} with number “{duplicate.reference}” is
-              already saved ({duplicate.date}). Check this is not the same paper scanned twice.
+              already saved ({formatDate(duplicate.date)}). Check this is not the same paper scanned twice.
             </p>
           )}
           {offerProfile && (

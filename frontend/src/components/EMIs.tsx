@@ -366,7 +366,7 @@ const EMIs: React.FC = () => {
         </div>
 
         {/* Search + filters */}
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
+        <div className="list-filters flex flex-col md:flex-row gap-4 mb-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-3 text-gray-400" size={20} />
             <input
@@ -377,10 +377,11 @@ const EMIs: React.FC = () => {
               className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="list-chips flex flex-wrap gap-2">
             {(['All', 'Overdue', 'Ongoing', 'Completed', 'Defaulted'] as StatusFilter[]).map((s) => (
               <button
                 key={s}
+                aria-pressed={statusFilter === s}
                 onClick={() => setStatusFilter(s)}
                 className={`px-4 py-2 rounded-lg font-medium text-sm transition ${
                   statusFilter === s ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border hover:bg-gray-50'
@@ -392,6 +393,8 @@ const EMIs: React.FC = () => {
                   : s !== 'All' && ` (${emis.filter((e) => e.subscription_status === s).length})`}
               </button>
             ))}
+          </div>
+          <div className="list-sorts flex flex-wrap gap-2">
             <select
               aria-label="Filter by payment method"
               value={collectionFilter}
@@ -638,7 +641,7 @@ const EMIs: React.FC = () => {
             <p className="p-6 text-center text-gray-500">No installment plans found</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="ui-table w-full text-sm">
+              <table className="ui-table phone-plans w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>
                     {[
@@ -670,7 +673,7 @@ const EMIs: React.FC = () => {
                     return (
                       <tr
                         key={emi.id}
-                        className={`hover:bg-blue-50 cursor-pointer ${prog.overdue.count ? 'bg-red-50/40' : ''}`}
+                        className={`hover:bg-gray-50 cursor-pointer ${prog.overdue.count ? 'bg-red-50/40' : ''}`}
                         onClick={() => {
                           setDetailTab('schedule');
                           setDetailEMI(emi);
@@ -750,6 +753,7 @@ const EMIs: React.FC = () => {
                         </td>
                         <td className="px-4 py-3">
                           <span
+                            data-status={emi.subscription_status}
                             className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(emi.subscription_status)}`}
                           >
                             {emi.subscription_status}
@@ -767,23 +771,26 @@ const EMIs: React.FC = () => {
                           )}
                         </td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex gap-2">
+                          <ActionMenu label={`plan for ${emi.customer_name}`}>
                             <button
-                              disabled={!canManage || !!emi.invoice_id}
-                              onClick={() => openEdit(emi)}
-                              className="text-blue-600 hover:text-blue-800"
+                              onClick={() => {
+                                setDetailTab('schedule');
+                                setDetailEMI(emi);
+                              }}
                             >
-                              <Pencil size={16} />
+                              Open plan
+                            </button>
+                            <button disabled={!canManage || !!emi.invoice_id} onClick={() => openEdit(emi)}>
+                              <Pencil size={16} /> Edit plan
                             </button>
                             <button
-                              aria-label="Delete installment plan"
+                              className="danger"
                               disabled={!!staff && staff.role !== 'owner'}
                               onClick={() => handleDelete(emi.id)}
-                              className="text-red-600 hover:text-red-800"
                             >
-                              <Trash2 size={16} />
+                              <Trash2 size={16} /> Delete plan
                             </button>
-                          </div>
+                          </ActionMenu>
                         </td>
                       </tr>
                     );

@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import NumberInput from './NumberInput';
 import SearchSelect from './SearchSelect';
 import { documentTotals } from '../services/tax';
@@ -222,7 +223,7 @@ export default function ReturnExchange({
               <summary>Previous returns · {history.length}</summary>
               {history.map((r) => (
                 <p key={r.id}>
-                  {r.number} · {r.date} · {money(r.amount)} · {r.reason}
+                  {r.number} · {formatDate(r.date)} · {money(r.amount)} · {r.reason}
                 </p>
               ))}
             </details>

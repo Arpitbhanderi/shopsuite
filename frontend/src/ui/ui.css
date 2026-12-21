@@ -155,10 +155,10 @@
 /* Overview shortcuts: as many per row as fit; the scan tile stands out. */
 .shop-shortcuts { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .shop-shortcuts strong { display: flex; align-items: center; gap: 8px; }
-.shop-shortcuts .shop-shortcut-scan { background: #2563eb; border-color: #2563eb; }
+.shop-shortcuts .shop-shortcut-scan { background: var(--lg-blue); border-color: var(--lg-blue); }
 .shop-shortcuts .shop-shortcut-scan strong { color: #fff; }
-.shop-shortcuts .shop-shortcut-scan span { color: #dbeafe; }
-.shop-shortcuts .shop-shortcut-scan:hover { background: #1d4ed8; }
+.shop-shortcuts .shop-shortcut-scan span { color: #fde4ee; }
+.shop-shortcuts .shop-shortcut-scan:hover { background: var(--lg-blue-hover); }
 @media (max-width: 760px) { .shop-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .shop-shortcuts .shop-shortcut-scan { grid-column: 1 / -1; } }
 
 /* ---------- Phone layout (Phase 4) ---------- */
@@ -172,7 +172,7 @@
   .ui-mbar { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; height: calc(64px + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom); background: var(--ui-surface); border-top: 1px solid var(--ui-line); box-shadow: 0 -4px 16px rgba(15, 23, 42, .06); }
   .ui-mbar-tab { height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ui-ink-3); font-size: 11px; font-weight: 600; }
   .ui-mbar-tab[aria-current=page] { color: var(--ui-brand); }
-  .ui-mbar-plus { justify-self: center; align-self: center; width: 56px; height: 56px; margin-top: -22px; border-radius: 50%; background: var(--ui-brand); color: #fff; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(37, 99, 235, .45); border: 4px solid var(--ui-surface); }
+  .ui-mbar-plus { justify-self: center; align-self: center; width: 56px; height: 56px; margin-top: -22px; border-radius: 50%; background: var(--ui-brand); color: #fff; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(194, 18, 80, .35); border: 4px solid var(--ui-surface); }
 
   /* Quick actions sheet */
   .ui-sheet-layer { display: block; position: fixed; inset: 0; z-index: 44; }

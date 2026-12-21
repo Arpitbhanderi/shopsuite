@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import SerialPicker from './SerialPicker';
 import KhataAccount from './KhataAccount';
 import KhataImport from './KhataImport';
@@ -965,7 +966,9 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
               <Empty>Loading records…</Empty>
             ) : (
               <div className="shop-table-wrap">
-                <table className="shop-table">
+                <table
+                  className={`shop-table ${mode === 'inventory' ? 'phone-products' : mode === 'credit' ? 'phone-khata' : 'phone-docs'}`}
+                >
                   <thead>
                     {mode === 'inventory' ? (
                       <tr>
@@ -1013,6 +1016,7 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                             <td>
                               <span className={`shop-badge ${p.stock <= (p.reorder_level ?? 5) ? 'warning' : ''}`}>
                                 {p.stock} {p.unit || 'Nos'}
+                                {p.stock <= (p.reorder_level ?? 5) ? ' · low' : ''}
                               </span>
                             </td>
                             <td>
@@ -1050,7 +1054,7 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                                   {a.mobile} | {a.city || a.address || 'No address'}
                                 </small>
                                 <small>
-                                  Last purchase {lastPurchase(a) || '-'} | {a.invoices.length} bills
+                                  Last purchase {lastPurchase(a) ? formatDate(lastPurchase(a)) : '-'} | {a.invoices.length} bills
                                 </small>
                               </td>
                               <td>{money(a.total)}</td>
@@ -1094,8 +1098,8 @@ export default function ShopWorkbench({ mode }: { mode: Mode }) {
                                   )}
                                 </strong>
                                 <small>
-                                  {d.issue_date}
-                                  {d.due_date && ` · Due ${d.due_date}`}
+                                  {formatDate(d.issue_date)}
+                                  {d.due_date && ` · Due ${formatDate(d.due_date)}`}
                                 </small>
                               </td>
                               <td>

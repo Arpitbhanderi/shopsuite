@@ -74,10 +74,22 @@ public class MainActivity extends Activity {
   @Override public void onCreate(Bundle state){
     super.onCreate(state);
     enterFullScreen();
-    getWindow().setStatusBarColor(0xff132039);
-    getWindow().setNavigationBarColor(0xff132039);
-    // Keep the interface clear of system bars on Android 15+.
-    getWindow().getDecorView().setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets.consumeSystemWindowInsets();});
+    // Zankar Vision magenta, the same as the app's header, so the status bar reads as part of it.
+    getWindow().setStatusBarColor(0xffc21250);
+    getWindow().setNavigationBarColor(0xffffffff);
+    getWindow().getDecorView().setBackgroundColor(0xffc21250);
+    // Keep the interface clear of system bars on Android 15+, but only of bars that are showing:
+    // the app runs full screen, and padding for a hidden status bar left an empty band above the header.
+    // The keyboard (ime) is included so adjustResize still lifts fields above it.
+    getWindow().getDecorView().setOnApplyWindowInsetsListener((view,insets)->{
+      if(android.os.Build.VERSION.SDK_INT>=30){
+        android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout()|android.view.WindowInsets.Type.ime());
+        view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+        return android.view.WindowInsets.CONSUMED;
+      }
+      view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+      return insets.consumeSystemWindowInsets();
+    });
     prefs=getSharedPreferences("shop-pair",MODE_PRIVATE);
     origin=prefs.getString("origin","");fingerprint=prefs.getString("fingerprint","");
     // Migrate the old PC pairing once. Later explicit pairing choices remain saved.
@@ -88,8 +100,10 @@ public class MainActivity extends Activity {
     CookieManager.getInstance().setAcceptCookie(true);
     if(!handlePairIntent(getIntent())){if(origin.isEmpty())showPairing();else openShop();}
   }
+  // The status bar stays visible, in the header's magenta with white icons: a hidden bar still left
+  // its height (or a camera cutout's) as an empty light band above the header on many phones.
   private void enterFullScreen(){
-    getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   }
   @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)enterFullScreen();}
   @Override protected void onResume(){
@@ -113,7 +127,7 @@ public class MainActivity extends Activity {
     confirmPair(uri.getQueryParameter("code"));return true;
   }
   private void showPairing(){
-    LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(32,56,32,32);
+    LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(32,56,32,32);layout.setBackgroundColor(0xffffffff);
     TextView title=new TextView(this);title.setText("Connect to ShopSuite");title.setTextSize(26);layout.addView(title);
     TextView instructions=new TextView(this);instructions.setText("Connect to the shop Wi-Fi. On the computer, open Shop & bill settings → Connect Android phones. Scan its QR using your phone camera, or paste the pairing code here. The shop computer must stay open.");instructions.setPadding(0,24,0,24);instructions.setTextSize(16);layout.addView(instructions);
     EditText code=new EditText(this);code.setHint("Paste HTTPS website address or pairing code");code.setMinLines(3);layout.addView(code);
@@ -205,7 +219,7 @@ public class MainActivity extends Activity {
   }
   private void showConnectionError(){
     runOnUiThread(()->{
-      LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(32,64,32,32);
+      LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(32,64,32,32);layout.setBackgroundColor(0xffffffff);
       TextView text=new TextView(this);text.setText(fingerprint.isEmpty()?"ShopSuite unavailable\n\nCheck your internet connection and try again. Your saved login is retained.":"Shop computer unavailable\n\nKeep ShopSuite open on the computer and connect this phone to the same Wi-Fi. Your saved login is retained.");text.setTextSize(18);layout.addView(text);
       Button retry=new Button(this);retry.setText("Reconnect");retry.setOnClickListener(v->openShop());layout.addView(retry);
       Button pair=new Button(this);pair.setText("Change pairing");pair.setOnClickListener(v->showPairing());layout.addView(pair);setContentView(layout);

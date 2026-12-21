@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import { money } from './ShopUI';
 
 export default function KhataLedgerHistory({ entries }: { entries: any[] }) {
@@ -24,7 +25,7 @@ export default function KhataLedgerHistory({ entries }: { entries: any[] }) {
               .map((e) => (
                 <tr key={e.id}>
                   <td>
-                    <strong>{e.date}</strong>
+                    <strong>{formatDate(e.date)}</strong>
                     <small>{e.details || 'No details'}</small>
                   </td>
                   <td>{e.direction === 'debit' ? money(e.amount) : '—'}</td>

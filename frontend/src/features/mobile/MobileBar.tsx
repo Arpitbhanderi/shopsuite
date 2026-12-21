@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BarChart3, Boxes, CalendarPlus, Home, IndianRupee, Menu, Plus, Receipt, ScanLine, Search, Settings, Wrench, X } from 'lucide-react';
+import { BarChart3, Bot, Boxes, CalendarPlus, Home, IndianRupee, Menu, Plus, Receipt, ScanLine, Search, Settings, Wrench, X } from 'lucide-react';
+import { OPEN_BOT_EVENT } from '../../components/CounterBot';
 import type { LucideIcon } from 'lucide-react';
 import { useUIStore, type PageId } from '../../store/index';
 import { locate, visibleHubs, type Hub } from '../../app/navigation';
@@ -96,6 +97,14 @@ export default function MobileBar({ onMore, menuOpen = false }: { onMore: () => 
       run: () => setCurrentPage('purchases', { scan: '1' }),
     },
     {
+      id: 'bot',
+      label: 'Counter Bot',
+      hint: 'Ask about stock, prices, dues',
+      icon: Bot,
+      page: 'dashboard',
+      run: () => (setSheet(false), window.dispatchEvent(new Event(OPEN_BOT_EVENT))),
+    },
+    {
       id: 'repair',
       label: 'Receive repair',
       hint: 'New service job',
@@ -104,7 +113,7 @@ export default function MobileBar({ onMore, menuOpen = false }: { onMore: () => 
       run: () => setCurrentPage('repairs', { new: 'repair' }),
     },
   ];
-  const actions = list.filter((a) => a.id === 'find' || allowed(a.page));
+  const actions = list.filter((a) => a.id === 'find' || a.id === 'bot' || allowed(a.page));
 
   const tab = (hub: Hub) => {
     const Icon = ICONS[hub.icon] || Home;

@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import type { ReactNode } from 'react';
 import { CustomerMessageActions } from './CustomerMessageActions';
 import { accountMessage } from '../services/customerMessages';
@@ -47,8 +48,8 @@ export default function KhataAccount({
             <span>
               <strong>{d.number}</strong>
               <small>
-                {d.issue_date} · Due {money(d.remaining_amount)}
-                {d.due_date ? ` · Pay by ${d.due_date}` : ''}
+                {formatDate(d.issue_date)} · Due {money(d.remaining_amount)}
+                {d.due_date ? ` · Pay by ${formatDate(d.due_date)}` : ''}
               </small>
               {d.imported_ledger && <small>{d.notes}</small>}
               {d.ledger_credit_applied > 0 && <small>Includes ledger credit {money(d.ledger_credit_applied)}</small>}
@@ -68,7 +69,7 @@ export default function KhataAccount({
         .map((p) => (
           <div className="shop-history" key={p.id}>
             <span>
-              {p.payment_date} · {p.mode}
+              {formatDate(p.payment_date)} · {p.mode}
               <small>
                 {p.payment_group_id
                   ? `Account payment · ${p.bills} bill${p.bills === 1 ? '' : 's'} · ${p.payment_group_id.slice(0, 8)}`

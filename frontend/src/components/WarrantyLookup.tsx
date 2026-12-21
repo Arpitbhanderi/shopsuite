@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import { useEffect, useMemo, useState } from 'react';
 import { smartFilter } from '../services/smartSearch';
 import { useRefreshKey } from '../services/liveRefresh';
@@ -140,7 +141,7 @@ export default function WarrantyLookup() {
                   </td>
                   <td>
                     {r.invoice.number}
-                    <small>{r.invoice.issue_date}</small>
+                    <small>{formatDate(r.invoice.issue_date)}</small>
                   </td>
                   <td>
                     {badge(r.status)}

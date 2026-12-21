@@ -1,3 +1,4 @@
+import { formatDateTime } from '../utils';
 import type { EMI, InstallmentHistoryEntry, Payment } from '../types/index';
 import { toDate } from '../utils/index';
 
@@ -108,5 +109,5 @@ export const daysLate = (p: Payment, now = new Date()) => {
 /** Date and time in India for a history entry. */
 export const when = (at: string) => {
   const d = new Date(at);
-  return Number.isFinite(d.getTime()) ? d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : at;
+  return Number.isFinite(d.getTime()) ? formatDateTime(d) : at;
 };

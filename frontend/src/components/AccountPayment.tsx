@@ -1,3 +1,4 @@
+import { formatDate } from '../utils';
 import { useRef, useState } from 'react';
 import { allocateCreditPayment, paise } from '../../../backend/src/creditPayments';
 import api from '../services/api';
@@ -72,7 +73,7 @@ export default function AccountPayment({
             balance: <strong>{money(result.balance_after)}</strong>.
           </div>
           <p>
-            {result.payment_date} · {result.mode}
+            {formatDate(result.payment_date)} · {result.mode}
           </p>
           <small>Receipt reference: {result.id}</small>
         </>

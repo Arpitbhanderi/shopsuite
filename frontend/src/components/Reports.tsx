@@ -216,7 +216,7 @@ const Reports: React.FC = () => {
           <>
             {tab === 'overview' && (
               <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="phone-stat-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   <OverviewCard
                     label="Total EMI Collected"
                     value={formatCurrency(overview.collected)}
@@ -241,7 +241,7 @@ const Reports: React.FC = () => {
                     sub="of billed EMI amount collected"
                   />
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="phone-stat-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   <OverviewCard
                     label="Total Business Value"
                     value={formatCurrency(overview.totalBusiness)}

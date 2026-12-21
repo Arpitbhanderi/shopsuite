@@ -1,3 +1,4 @@
+import { formatDateTime } from '../utils';
 import { useEffect, useMemo, useState } from 'react';
 import { smartFilter } from '../services/smartSearch';
 import { useRefreshKey } from '../services/liveRefresh';
@@ -36,7 +37,7 @@ export const actionName = (action: string) =>
   ACTIONS.find(([pattern]) => pattern.test(action.replace(/^(\w+) \/api/, '$1')))?.[1] || action;
 const when = (iso: string) => {
   const d = new Date(iso);
-  return Number.isFinite(d.getTime()) ? d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : iso;
+  return Number.isFinite(d.getTime()) ? formatDateTime(d) : iso;
 };
 
 export default function ActivityLog() {
