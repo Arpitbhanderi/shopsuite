@@ -8,6 +8,7 @@ import api, { documentAPI, shopAPI } from '../services/api';
 import { preparePhoto, scanDocument, type ScanResult } from '../services/billScan';
 import { documentTotals } from '../services/tax';
 import { smartRank } from '../services/smartSearch';
+import { matchScannedProduct, missingProductCodes, newProductKey } from '../services/scanStock';
 import NumberInput from './NumberInput';
 import SearchSelect from './SearchSelect';
 import { Field, Modal, errorText, money, today } from './ShopUI';
@@ -21,6 +22,8 @@ interface ReviewLine {
   suggestion: string; // likely existing product when not matched by model number
   name: string;
   brand: string;
+  /** Item / product code from the bill; saved as the product's item code. */
+  sku: string;
   model_number: string;
   hsn_code: string;
   unit: string;
@@ -37,6 +40,7 @@ type SupplierRow = { name: string; balance: number; profile: boolean; details: b
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const MODES = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Mandate'];
 const MAX_PAGES = 4;
+const CODE_LABELS: Record<string, string> = { sku: 'item code', model_number: 'model', brand: 'brand', hsn_code: 'HSN' };
 const code = (value: unknown) =>
   String(value || '')
     .toUpperCase()
@@ -58,21 +62,6 @@ const paymentMode = (value: string) => {
   if (v.includes('card')) return 'Card';
   return 'Cash';
 };
-
-function matchLine(item: ScanResult['items'][number], products: any[]): Pick<ReviewLine, 'product_id' | 'suggestion'> {
-  const model = code(item.model_number);
-  if (model.length >= 4) {
-    const exact = products.find(
-      (p) => code(p.model_number) === model || code(p.sku) === model || code(p.name).includes(model),
-    );
-    if (exact) return { product_id: exact.id, suggestion: '' };
-  }
-  const query = `${item.brand} ${item.model_number} ${item.description}`.trim();
-  const best = query
-    ? smartRank(products, query, (p) => `${p.name} ${p.brand || ''} ${p.model_number || ''}`)[0]
-    : null;
-  return { product_id: 'new', suggestion: best?.id || '' };
-}
 
 /** Full-screen camera inside the page (the Android app's picker cannot open the camera). */
 function CameraCapture({ onPhoto, onCancel }: { onPhoto: (file: File) => void; onCancel: () => void }) {
@@ -245,12 +234,13 @@ export default function BillScanner({
       });
       setLines(
         result.items.map((item) => {
-          const match = matchLine(item, products);
+          const match = matchScannedProduct(item, products);
           return {
-            scanned: [item.description, item.model_number].filter(Boolean).join(' · '),
+            scanned: [item.description, item.item_code, item.model_number].filter(Boolean).join(' · '),
             ...match,
             name: [item.brand, item.description].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
             brand: item.brand,
+            sku: item.item_code,
             model_number: item.model_number,
             hsn_code: item.hsn_code,
             unit: item.unit || 'Nos',
@@ -374,14 +364,22 @@ export default function BillScanner({
         return;
       }
       // Create new products first, remembering their ids so a retry never creates them twice.
+      // Two lines with the same item code or model on one bill become one product, not two.
       const resolved = [...lines];
+      const createdByCode = new Map<string, string>();
       for (let i = 0; i < resolved.length; i++) {
         const l = resolved[i];
         if (l.product_id !== 'new') continue;
+        const key = newProductKey(l);
+        if (key && createdByCode.has(key)) {
+          resolved[i] = { ...l, product_id: createdByCode.get(key)! };
+          continue;
+        }
         const created = (
           await documentAPI.createProduct({
             name: l.name.trim(),
             brand: l.brand.trim(),
+            sku: l.sku.trim(),
             model_number: l.model_number.trim(),
             hsn_code: l.hsn_code.trim(),
             unit: l.unit || 'Nos',
@@ -392,7 +390,23 @@ export default function BillScanner({
           } as any)
         ).data;
         resolved[i] = { ...l, product_id: created.id };
+        if (key) createdByCode.set(key, created.id);
         setLines([...resolved]);
+      }
+      // Products already in stock get the item code, model, brand and HSN from the bill when they had none.
+      // A code the shop typed itself is never replaced.
+      const filled = new Set<string>();
+      for (const l of resolved) {
+        const product = products.find((p) => p.id === l.product_id);
+        if (!product || filled.has(product.id)) continue;
+        const patch = missingProductCodes(product, l);
+        if (!Object.keys(patch).length) continue;
+        filled.add(product.id);
+        try {
+          await documentAPI.updateProduct(product.id, patch as any);
+        } catch {
+          // The purchase matters more than the codes; it is saved below either way.
+        }
       }
       await shopAPI.createPurchase({
         supplier: head.supplier.trim(),
@@ -674,6 +688,15 @@ export default function BillScanner({
                         }))}
                       />
                       {picked && <p className="scan-matched">✓ Adds stock to “{picked.name}”</p>}
+                      {picked && Object.keys(missingProductCodes(picked, l)).length > 0 && (
+                        <p className="scan-matched">
+                          Also saves the bill&apos;s{' '}
+                          {Object.entries(missingProductCodes(picked, l))
+                            .map(([k, v]) => `${CODE_LABELS[k]} ${v}`)
+                            .join(', ')}{' '}
+                          on this product.
+                        </p>
+                      )}
                       {suggestion && (
                         <button
                           type="button"
@@ -691,6 +714,9 @@ export default function BillScanner({
                         </Field>
                         <Field label="Brand">
                           <input value={l.brand} onChange={(e) => patchLine(i, { brand: e.target.value })} />
+                        </Field>
+                        <Field label="Item code">
+                          <input value={l.sku} onChange={(e) => patchLine(i, { sku: e.target.value })} />
                         </Field>
                         <Field label="Model number">
                           <input
@@ -803,6 +829,7 @@ export default function BillScanner({
                       suggestion: '',
                       name: '',
                       brand: '',
+                      sku: '',
                       model_number: '',
                       hsn_code: '',
                       unit: 'Nos',
